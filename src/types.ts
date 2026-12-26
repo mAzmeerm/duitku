@@ -27,14 +27,6 @@ export interface Backup {
   transactions: Tx[];
 }
 
-export const TYPE_LABEL: Record<TxType, string> = {
-  income: 'Income',
-  expense: 'Expense',
-  savings_in: 'Savings transfer',
-  savings_out: 'Savings withdrawal',
-  transfer: 'Transfer',
-};
-
 export const rm = (sen: number): string =>
   'RM ' + (sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

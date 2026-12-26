@@ -56,13 +56,15 @@ export function monthSummary(txs: Tx[], month: string): MonthSummary {
   return { income, expenses, savingsIn, savingsOut };
 }
 
-export function validateTx(t: Tx): string | null {
-  if (!Number.isSafeInteger(t.amount) || t.amount <= 0) return 'Enter an amount above 0, like 12.50 or 1,200.';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return 'Invalid date.';
-  if (!t.category.trim()) return 'Category is required.';
-  if (!t.accountId) return 'Account is required.';
+export type TxError = 'errAmount' | 'errDate' | 'errCategory' | 'errAccount' | 'errToAccount';
+
+export function validateTx(t: Tx): TxError | null {
+  if (!Number.isSafeInteger(t.amount) || t.amount <= 0) return 'errAmount';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return 'errDate';
+  if (!t.category.trim()) return 'errCategory';
+  if (!t.accountId) return 'errAccount';
   if (t.type === 'transfer' && (!t.toAccountId || t.toAccountId === t.accountId))
-    return 'Choose a different destination account.';
+    return 'errToAccount';
   return null;
 }
 
