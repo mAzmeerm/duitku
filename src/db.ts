@@ -1,5 +1,5 @@
 // Minimal IndexedDB wrapper. One DB, three stores.
-import type { Account, Tx } from './types';
+import type { Account, Backup, Tx } from './types';
 
 const DB = 'duitku';
 const VER = 1;
@@ -36,18 +36,31 @@ const put = <T>(store: string, v: T): Promise<void> =>
   run(store, 'readwrite', (s) => s.put(v)).then(() => undefined);
 const del = (store: string, id: string): Promise<void> =>
   run(store, 'readwrite', (s) => s.delete(id)).then(() => undefined);
-const clear = (store: string): Promise<void> =>
-  run(store, 'readwrite', (s) => s.clear()).then(() => undefined);
+
+// One transaction for every store: it all lands, or the old data stays.
+const replaceAll = (b: Pick<Backup, 'accounts' | 'categories' | 'transactions'>): Promise<void> =>
+  open().then((db) => new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['tx', 'accounts', 'meta'], 'readwrite');
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onabort = () => { db.close(); reject(tx.error); };
+    try {
+      const [t, a] = [tx.objectStore('tx'), tx.objectStore('accounts')];
+      t.clear();
+      a.clear();
+      for (const x of b.accounts) a.put(x);
+      for (const x of b.transactions) t.put(x);
+      tx.objectStore('meta').put({ key: 'categories', value: b.categories });
+    } catch { tx.abort(); }
+  }));
 
 export const db = {
   txs: () => all<Tx>('tx'),
   saveTx: (t: Tx) => put('tx', t),
   delTx: (id: string) => del('tx', id),
-  clearTx: () => clear('tx'),
   accounts: () => all<Account>('accounts'),
   saveAccount: (a: Account) => put('accounts', a),
   delAccount: (id: string) => del('accounts', id),
-  clearAccounts: () => clear('accounts'),
+  replaceAll,
   getMeta: (key: string): Promise<string[] | undefined> =>
     run<{ key: string; value: string[] } | undefined>('meta', 'readonly', (s) => s.get(key)).then((r) => r?.value),
   setMeta: (key: string, value: string[]) => put('meta', { key, value }),

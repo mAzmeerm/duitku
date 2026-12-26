@@ -46,6 +46,10 @@ export const todayStr = (): string => {
 export const uid = (): string =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-export const toSen = (rmStr: string): number => Math.round(parseFloat(rmStr) * 100);
+// NaN when unclear: "1,20" or "12abc" must be refused, never guessed.
+export const toSen = (rmStr: string): number => {
+  const s = rmStr.trim();
+  return /\d/.test(s) && /^(\d+|\d{1,3}(,\d{3})+)?(\.\d{0,2})?$/.test(s) ? Math.round(Number(s.replace(/,/g, '')) * 100) : NaN;
+};
 
 export const monthKey = (date: string): string => date.slice(0, 7); // YYYY-MM

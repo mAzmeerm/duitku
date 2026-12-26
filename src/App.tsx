@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from './db';
-import { balances, monthSummary, validateTx } from './finance';
+import { balances, checkBackup, monthSummary, validateTx } from './finance';
 import type { Account, Backup, Tx, TxType } from './types';
 import { monthKey, rm, todayStr, toSen, uid, TYPE_LABEL } from './types';
 
@@ -25,6 +25,7 @@ export default function App() {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [newAcc, setNewAcc] = useState('');
+  const [newAccBal, setNewAccBal] = useState('');
   const [newAccSavings, setNewAccSavings] = useState(false);
   const [newCat, setNewCat] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -115,10 +116,14 @@ export default function App() {
   const addAccount = async () => {
     const name = newAcc.trim();
     if (!name) return;
-    const a: Account = { id: uid(), name, opening: 0, savings: newAccSavings };
+    const opening = newAccBal.trim() ? toSen(newAccBal) : 0;
+    if (Number.isNaN(opening)) { setErr('Enter the balance like 722.50 or 1,200.'); return; }
+    setErr('');
+    const a: Account = { id: uid(), name, opening, savings: newAccSavings };
     await db.saveAccount(a);
     setAccounts((p) => [...p, a]);
     setNewAcc('');
+    setNewAccBal('');
     setNewAccSavings(false);
   };
 
@@ -126,6 +131,19 @@ export default function App() {
     const name = prompt('Rename account', a.name)?.trim();
     if (!name || name === a.name) return;
     const next = { ...a, name };
+    await db.saveAccount(next);
+    setAccounts((p) => p.map((x) => (x.id === a.id ? next : x)));
+  };
+
+  // Shifts the opening balance, so recorded transactions stay as they are.
+  const setBalance = async (a: Account) => {
+    const now = bal.byAccount[a.id] ?? 0;
+    const input = prompt(`Actual balance in ${a.name} now (RM)`, (now / 100).toFixed(2));
+    if (input === null) return;
+    const actual = toSen(input);
+    if (Number.isNaN(actual)) { setErr('Enter the balance like 722.50 or 1,200.'); return; }
+    setErr('');
+    const next = { ...a, opening: a.opening + actual - now };
     await db.saveAccount(next);
     setAccounts((p) => p.map((x) => (x.id === a.id ? next : x)));
   };
@@ -188,30 +206,27 @@ export default function App() {
 
   const importJson = async (f: File) => {
     setErr('');
+    let b: Backup;
     try {
-      const b = JSON.parse(await f.text()) as Backup;
-      if (b.version !== 1 || !Array.isArray(b.transactions) || !Array.isArray(b.accounts) || !Array.isArray(b.categories))
-        throw new Error('bad shape');
-      for (const t of b.transactions) {
-        if (!t.id || !Number.isInteger(t.amount) || t.amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(t.date || '') || !t.accountId || !t.type)
-          throw new Error(`bad transaction ${t.id}`);
-      }
-      if (!confirm(`Replace all data with backup from ${b.exportedAt}? This cannot be undone.`)) return;
-      await Promise.all([db.clearTx(), db.clearAccounts()]);
-      for (const a of b.accounts) await db.saveAccount(a);
-      for (const t of b.transactions) await db.saveTx(t);
-      await db.setMeta('categories', b.categories);
-      setAccounts(b.accounts);
-      setTxs(b.transactions);
-      setCats(b.categories);
-      flash('Backup restored.');
-    } catch { setErr('Invalid backup file. Nothing was changed.'); }
+      b = JSON.parse(await f.text()) as Backup;
+      checkBackup(b);
+    } catch { setErr('Invalid backup file. Nothing was changed.'); return; }
+    if (!confirm(`Replace all data with backup from ${b.exportedAt}? This cannot be undone.`)) return;
+    try {
+      await db.replaceAll(b);
+    } catch { setErr('Could not restore. Your current data is unchanged.'); return; }
+    setAccounts(b.accounts);
+    setTxs(b.transactions);
+    setCats(b.categories);
+    setEditingId(null); // the edited record may no longer exist
+    setForm(emptyForm);
+    flash('Backup restored.');
   };
 
   const wipe = async () => {
     if (!confirm('Delete ALL data? This cannot be undone. Export a backup first.')) return;
     if (!confirm('Really delete everything?')) return;
-    await Promise.all([db.clearTx(), db.clearAccounts()]);
+    await db.replaceAll({ accounts: [], transactions: [], categories: cats });
     setTxs([]);
     setAccounts([]);
   };
@@ -327,14 +342,17 @@ export default function App() {
               <li key={a.id} className="accrow">
                 <div><strong>{a.name}</strong>{a.savings && <span className="tag">savings</span>}<br /><span className="muted">{rm(bal.byAccount[a.id] ?? 0)}</span></div>
                 <div className="row small">
+                  <button className="ghost" onClick={() => setBalance(a)}>Set balance</button>
                   <button className="ghost" onClick={() => renameAccount(a)}>Rename</button>
                   <button className="ghost danger" onClick={() => removeAccount(a)}>Delete</button>
                 </div>
               </li>
             ))}
+            {bal.loose !== 0 && <li><strong>Savings transfers</strong> <span className="muted">(not in a named account)</span><br /><span className="muted">{rm(bal.loose)}</span></li>}
           </ul>
           <div className="row">
             <input placeholder="New account name" value={newAcc} onChange={(e) => setNewAcc(e.target.value)} />
+            <input inputMode="decimal" placeholder="Balance now" aria-label="Balance now (RM)" value={newAccBal} onChange={(e) => setNewAccBal(e.target.value)} />
             <label className="check"><input type="checkbox" checked={newAccSavings} onChange={(e) => setNewAccSavings(e.target.checked)} /> savings</label>
             <button onClick={addAccount}>Add</button>
           </div>

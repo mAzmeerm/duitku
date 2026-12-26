@@ -1,14 +1,16 @@
-import type { Account, Tx } from './types';
+import type { Account, Backup, Tx } from './types';
 
 // Single source of truth for all money math. Everything in sen (integers).
 export interface Balances {
   avail: number; // available balance across non-savings accounts
-  savings: number; // total in savings accounts
+  savings: number; // total in savings accounts, plus loose
+  loose: number; // saved with "Savings transfer", which names no savings account
   byAccount: Record<string, number>;
 }
 
 export function balances(accounts: Account[], txs: Tx[]): Balances {
   const byAccount: Record<string, number> = {};
+  let loose = 0;
   for (const a of accounts) byAccount[a.id] = a.opening;
   for (const t of txs) {
     const apply = (id: string, d: number) => {
@@ -18,20 +20,20 @@ export function balances(accounts: Account[], txs: Tx[]): Balances {
     switch (t.type) {
       case 'income': apply(t.accountId, t.amount); break;
       case 'expense': apply(t.accountId, -t.amount); break;
-      case 'savings_in': apply(t.accountId, -t.amount); break;
-      case 'savings_out': apply(t.accountId, t.amount); break;
+      case 'savings_in': apply(t.accountId, -t.amount); loose += t.amount; break;
+      case 'savings_out': apply(t.accountId, t.amount); loose -= t.amount; break;
       case 'transfer':
         apply(t.accountId, -t.amount);
         if (t.toAccountId) apply(t.toAccountId, t.amount);
         break;
     }
   }
-  let avail = 0, savings = 0;
+  let avail = 0, savings = loose;
   for (const a of accounts) {
     const b = byAccount[a.id] ?? 0;
     if (a.savings) savings += b; else avail += b;
   }
-  return { avail, savings, byAccount };
+  return { avail, savings, loose, byAccount };
 }
 
 export interface MonthSummary {
@@ -55,11 +57,24 @@ export function monthSummary(txs: Tx[], month: string): MonthSummary {
 }
 
 export function validateTx(t: Tx): string | null {
-  if (!Number.isInteger(t.amount) || t.amount <= 0) return 'Amount must be greater than 0.';
+  if (!Number.isSafeInteger(t.amount) || t.amount <= 0) return 'Enter an amount above 0, like 12.50 or 1,200.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return 'Invalid date.';
   if (!t.category.trim()) return 'Category is required.';
   if (!t.accountId) return 'Account is required.';
   if (t.type === 'transfer' && (!t.toAccountId || t.toAccountId === t.accountId))
     return 'Choose a different destination account.';
   return null;
+}
+
+const TYPES = ['income', 'expense', 'savings_in', 'savings_out', 'transfer'];
+
+// Throws on the first problem, so a damaged file is refused before any data is replaced.
+export function checkBackup(b: Backup): void {
+  const ok = (cond: unknown, what: string) => { if (!cond) throw new Error(`bad ${what}`); };
+  const unique = (xs: { id: string }[]) => new Set(xs.map((x) => x.id)).size === xs.length;
+  ok(b?.version === 1 && Array.isArray(b.transactions) && Array.isArray(b.accounts) && Array.isArray(b.categories), 'shape');
+  ok(b.categories.every((c) => typeof c === 'string'), 'categories');
+  for (const a of b.accounts) ok(a && a.id && typeof a.id === 'string' && typeof a.name === 'string' && Number.isSafeInteger(a.opening) && typeof a.savings === 'boolean', 'account');
+  for (const t of b.transactions) ok(t && t.id && typeof t.id === 'string' && TYPES.includes(t.type) && !validateTx(t), 'transaction');
+  ok(unique(b.accounts) && unique(b.transactions), 'ids');
 }

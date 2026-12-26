@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "esbuild src/finance.test.js --bundle --platform=node --log-level=error | node"
   },
   "dependencies": {
     "react": "^18.3.1",
