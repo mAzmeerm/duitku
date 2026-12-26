@@ -1,3 +1,4 @@
+// Tx, Account and Backup are the shapes version 1 of the app saved; new data lives in flow.ts
 export type TxType = 'income' | 'expense' | 'savings_in' | 'savings_out' | 'transfer';
 
 export interface Tx {
@@ -35,13 +36,8 @@ export const todayStr = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export const uid = (): string =>
-  Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-
 // NaN when unclear: "1,20" or "12abc" must be refused, never guessed.
 export const toSen = (rmStr: string): number => {
   const s = rmStr.trim();
   return /\d/.test(s) && /^(\d+|\d{1,3}(,\d{3})+)?(\.\d{0,2})?$/.test(s) ? Math.round(Number(s.replace(/,/g, '')) * 100) : NaN;
 };
-
-export const monthKey = (date: string): string => date.slice(0, 7); // YYYY-MM

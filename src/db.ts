@@ -1,4 +1,6 @@
-// Minimal IndexedDB wrapper. One DB, three stores.
+// Minimal IndexedDB wrapper. The whole state is one record, so a save either lands whole or not at all.
+// The 'tx' and 'accounts' stores belong to version 1 of the app: read to move the data over, never written.
+import type { State } from './flow';
 import type { Account, Backup, Tx } from './types';
 
 const DB = 'duitku';
@@ -19,49 +21,24 @@ function open(): Promise<IDBDatabase> {
 }
 
 function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return open().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(store, mode);
-        const req = fn(tx.objectStore(store));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-        tx.oncomplete = () => db.close();
-      }),
-  );
+  return open().then((db) => new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(store, mode), req = fn(tx.objectStore(store));
+    // Only a finished transaction is saved: a full disk can still fail it after the request succeeds
+    tx.oncomplete = () => { db.close(); resolve(req.result); };
+    tx.onabort = () => { db.close(); reject(tx.error); };
+  }));
 }
 
-const all = <T>(store: string): Promise<T[]> => run<T[]>(store, 'readonly', (s) => s.getAll());
-const put = <T>(store: string, v: T): Promise<void> =>
-  run(store, 'readwrite', (s) => s.put(v)).then(() => undefined);
-const del = (store: string, id: string): Promise<void> =>
-  run(store, 'readwrite', (s) => s.delete(id)).then(() => undefined);
-
-// One transaction for every store: it all lands, or the old data stays.
-const replaceAll = (b: Pick<Backup, 'accounts' | 'categories' | 'transactions'>): Promise<void> =>
-  open().then((db) => new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['tx', 'accounts', 'meta'], 'readwrite');
-    tx.oncomplete = () => { db.close(); resolve(); };
-    tx.onabort = () => { db.close(); reject(tx.error); };
-    try {
-      const [t, a] = [tx.objectStore('tx'), tx.objectStore('accounts')];
-      t.clear();
-      a.clear();
-      for (const x of b.accounts) a.put(x);
-      for (const x of b.transactions) t.put(x);
-      tx.objectStore('meta').put({ key: 'categories', value: b.categories });
-    } catch { tx.abort(); }
-  }));
+const meta = <T>(key: string): Promise<T | undefined> =>
+  run<{ value: T } | undefined>('meta', 'readonly', (s) => s.get(key)).then((r) => r?.value);
 
 export const db = {
-  txs: () => all<Tx>('tx'),
-  saveTx: (t: Tx) => put('tx', t),
-  delTx: (id: string) => del('tx', id),
-  accounts: () => all<Account>('accounts'),
-  saveAccount: (a: Account) => put('accounts', a),
-  delAccount: (id: string) => del('accounts', id),
-  replaceAll,
-  getMeta: (key: string): Promise<string[] | undefined> =>
-    run<{ key: string; value: string[] } | undefined>('meta', 'readonly', (s) => s.get(key)).then((r) => r?.value),
-  setMeta: (key: string, value: string[]) => put('meta', { key, value }),
+  load: () => meta<State>('state'),
+  save: (value: State): Promise<unknown> => run('meta', 'readwrite', (s) => s.put({ key: 'state', value })),
+  // Version 1 data as its own backup format, or null when there is none
+  old: async (): Promise<Backup | null> => {
+    const [transactions, accounts, categories] = await Promise.all([
+      run<Tx[]>('tx', 'readonly', (s) => s.getAll()), run<Account[]>('accounts', 'readonly', (s) => s.getAll()), meta<string[]>('categories')]);
+    return transactions.length || accounts.length ? { version: 1, exportedAt: new Date().toISOString(), accounts, categories: categories ?? [], transactions } : null;
+  },
 };

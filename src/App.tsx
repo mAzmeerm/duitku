@@ -1,432 +1,251 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { fromOld } from './data';
+import type { Read } from './data';
 import { db } from './db';
-import { balances, checkBackup, monthSummary, validateTx } from './finance';
-import { catName, LOCALE, loadLang, saveLang, TEXT } from './i18n';
-import type { Lang, Text } from './i18n';
-import type { Account, Backup, Tx, TxType } from './types';
-import { monthKey, rm, todayStr, toSen, uid } from './types';
+import * as F from './flow';
+import type { Item, State } from './flow';
+import { catName, dates, loadLang, saveLang, TEXT } from './i18n';
+import type { Lang } from './i18n';
+import { parseBalance, parseEntry } from './parse';
+import { BackupSheet, BillsSheet, BringSheet, ChipsSheet, download, EditSheet, MonthPage, OverSheet, PlanSheet } from './sheets';
+import type { Backup } from './types';
+import { rm, todayStr } from './types';
+import { Amount, Bars, BigNumber, Icon, NEXT, NOTE, Note, Pad, Pile, plain, Story, tone, Trend } from './ui';
+import type { Mode, Slide } from './ui';
 
-const DEFAULT_CATS = ['Allowance', 'Food', 'Petrol', 'Toll', 'Shopping', 'PTPTN', 'Family', 'Savings', 'Other'];
-const TX_TYPES: TxType[] = ['income', 'expense', 'savings_in', 'savings_out', 'transfer'];
+// step: one of the four first-time questions, which lead on to the next one
+type PadUi = { t: 'pad'; mode: Mode; step?: boolean; title?: string; chips?: [number, string][]; income?: number; story?: string };
+type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | { t: 'month'; m: string } | { t: 'edit'; m: string; id: string } | { t: 'slides'; slides: Slide[] };
 
-type Tab = 'home' | 'tx' | 'accounts' | 'more';
-
-const emptyForm = { amount: '', date: todayStr(), type: 'expense' as TxType, category: '', accountId: '', toAccountId: '', note: '' };
+const add = (s: State, items: Item[], mode: Mode, t: string): State => mode === 'loan'
+  ? { ...s, loans: [...s.loans, ...items.map((x) => ({ id: F.id(), date: t, ...x }))] }
+  : { ...s, tx: [...s.tx, ...items.map((x) => ({ id: F.id(), date: t, k: mode === 'in' ? 'in' as const : 'out' as const, ...x }))] };
 
 export default function App() {
-  const [txs, setTxs] = useState<Tx[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [cats, setCats] = useState<string[]>(DEFAULT_CATS);
-  const [loaded, setLoaded] = useState(false);
-  const [tab, setTab] = useState<Tab>('home');
-  const [month, setMonth] = useState(() => monthKey(todayStr()));
-  const [filterCat, setFilterCat] = useState('');
-  const [filterAcc, setFilterAcc] = useState('');
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [err, setErr] = useState('');
-  const [msg, setMsg] = useState('');
-  const [newAcc, setNewAcc] = useState('');
-  const [newAccBal, setNewAccBal] = useState('');
-  const [newAccSavings, setNewAccSavings] = useState(false);
-  const [newCat, setNewCat] = useState('');
-  const [lang, setLang] = useState(loadLang);
-  const L = TEXT[lang];
-  const cat = (c: string) => catName(c, lang);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [lang, setLang] = useState(loadLang), L = TEXT[lang], D = dates(lang);
+  const [s, setS] = useState<State | null>(null), [old, setOld] = useState<Backup | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'broken'>('loading');
+  const [t, setT] = useState(todayStr), [ui, setUi] = useState<Ui | null>(null), [q, setQ] = useState('');
+  const [toast, setToast] = useState<{ text: string; undo?: State } | null>(null), [fx, setFx] = useState<{ a: number; key: number } | null>(null);
+  const home = useRef<HTMLDivElement>(null), main = useRef<HTMLButtonElement>(null), open = useRef(false);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const [t, a, c] = await Promise.all([db.txs(), db.accounts(), db.getMeta('categories')]);
-        setTxs(t);
-        setAccounts(a);
-        if (c) setCats(c);
-      } catch {
-        setErr(L.errLoad);
-      } finally {
-        setLoaded(true);
-      }
-    })();
-  }, []);
-
-  useEffect(() => { document.documentElement.lang = lang === 'bm' ? 'ms' : 'en'; }, [lang]);
-
-  const pickLang = (l: Lang) => { saveLang(l); setLang(l); setErr(''); setMsg(''); };
-
-  const bal = useMemo(() => balances(accounts, txs), [accounts, txs]);
-  const sum = useMemo(() => monthSummary(txs, month), [txs, month]);
-
-  const monthTxs = useMemo(
-    () =>
-      txs
-        .filter((t) => t.date.startsWith(month) && (!filterCat || t.category === filterCat) && (!filterAcc || t.accountId === filterAcc || t.toAccountId === filterAcc))
-        .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt)),
-    [txs, month, filterCat, filterAcc],
-  );
-  const recent = useMemo(
-    () => [...txs].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt)).slice(0, 8),
-    [txs],
-  );
-
-  const accName = (id: string) => accounts.find((a) => a.id === id)?.name ?? L.deleted;
-
-  const flash = (m: string) => {
-    setMsg(m);
-    setTimeout(() => setMsg(''), 2500);
-  };
-
-  const saveTx = async () => {
-    setErr('');
-    const t: Tx = {
-      id: editingId ?? uid(),
-      amount: toSen(form.amount),
-      date: form.date,
-      type: form.type,
-      category: form.type === 'transfer' ? 'Transfer' : form.category.trim(),
-      accountId: form.accountId,
-      ...(form.type === 'transfer' ? { toAccountId: form.toAccountId } : {}),
-      ...(form.note.trim() ? { note: form.note.trim() } : {}),
-      createdAt: editingId ? (txs.find((x) => x.id === editingId)?.createdAt ?? Date.now()) : Date.now(),
+    Promise.all([db.load(), db.old()]).then(([x, o]) => { setS(x ?? null); setOld(o); if (!x) setUi({ t: 'hello' }); setStatus('ready'); }, () => setStatus('broken'));
+    // The day turns while the app sleeps; another tab may have saved something newer
+    const wake = () => {
+      setT(todayStr());
+      if (document.visibilityState === 'visible' && !open.current) db.load().then((x) => { if (x && !open.current) setS(x); }, () => undefined);
     };
-    const v = validateTx(t);
-    if (v) { setErr(L[v]); return; }
-    try {
-      await db.saveTx(t);
-      setTxs((p) => (editingId ? p.map((x) => (x.id === editingId ? t : x)) : [...p, t]));
-      setForm({ ...emptyForm, accountId: form.accountId });
-      setEditingId(null);
-      flash(editingId ? L.txUpdated : L.txAdded);
-    } catch { setErr(L.errSave); }
+    const tick = setInterval(() => setT(todayStr()), 30000);
+    document.addEventListener('visibilitychange', wake);
+    return () => { clearInterval(tick); document.removeEventListener('visibilitychange', wake); };
+  }, []);
+  useEffect(() => { document.documentElement.lang = lang === 'bm' ? 'ms' : 'en'; }, [lang]);
+  useEffect(() => { if (!toast) return; const x = setTimeout(() => setToast(null), 7000); return () => clearTimeout(x); }, [toast]);
+
+  const go = (x: Ui | null) => { setQ(''); setUi(x); if (x) setToast(null); };
+  const dismiss = () => {
+    if (!s) return go({ t: 'hello' });
+    go(ui?.t === 'edit' ? { t: 'month', m: ui.m } : null);
   };
 
-  const startEdit = (t: Tx) => {
-    setForm({
-      amount: (t.amount / 100).toFixed(2),
-      date: t.date,
-      type: t.type,
-      category: t.type === 'transfer' ? '' : t.category,
-      accountId: t.accountId,
-      toAccountId: t.toAccountId ?? '',
-      note: t.note ?? '',
-    });
-    setEditingId(t.id);
-    setTab('tx');
-    window.scrollTo(0, 0);
+  // Phone back button closes what is open instead of leaving the app
+  open.current = !!ui && ui.t !== 'hello';
+  const back = useRef(dismiss);
+  back.current = dismiss;
+  useEffect(() => {
+    const pop = () => { if (open.current) back.current(); };
+    addEventListener('popstate', pop);
+    return () => removeEventListener('popstate', pop);
+  }, []);
+  useEffect(() => {
+    if (open.current && !history.state?.duitku) history.pushState({ duitku: 1 }, '');
+    if (!ui) main.current?.focus({ preventScroll: true });
+  }, [ui]);
+
+  const store = (next: State) => { setS(next); db.save(next).catch(() => setToast({ text: L.errSave })); };
+  const change = (next: State, text: string, undo: State | null = s) => {
+    const diff = F.balance(next) - (s ? F.balance(s) : 0);
+    store(next);
+    setFx(diff && s ? { a: diff, key: Date.now() } : null);
+    setToast(text ? { text, undo: undo ?? undefined } : null);
   };
 
-  const removeTx = async (id: string) => {
-    if (!confirm(L.askDeleteTx)) return;
-    await db.delTx(id);
-    setTxs((p) => p.filter((x) => x.id !== id));
-    flash(L.txDeleted);
+  const p = ui?.t === 'pad' ? ui : null;
+  const pay = (x: State) => (x.src ? L.src[x.src] : L.modes.in);
+  // The state as it would be with what is being typed, so the effect shows before saving
+  const draft = (text: string): State | null => {
+    if (!p || !text.trim()) return null;
+    const a = parseBalance(text);
+    if (p.mode === 'start') return a === null ? null : F.blank(a, t);
+    if (!s) return null;
+    if (p.mode === 'out' || p.mode === 'in' || p.mode === 'loan') { const r = parseEntry(text); return r.err ? null : add(s, r.items, p.mode, t); }
+    if (a === null) return null;
+    if (p.mode === 'bal') return F.settle(s, a, t, L.foundIn).s;
+    if (p.mode === 'keep') return { ...s, keep: a };
+    return p.mode === 'pay' ? F.payIn(s, a, 0, t, pay(s)) : F.payIn(s, p.income ?? 0, a, t, pay(s));
   };
 
-  const addAccount = async () => {
-    const name = newAcc.trim();
-    if (!name) return;
-    const opening = newAccBal.trim() ? toSen(newAccBal) : 0;
-    if (Number.isNaN(opening)) { setErr(L.errBalance); return; }
-    setErr('');
-    const a: Account = { id: uid(), name, opening, savings: newAccSavings };
-    await db.saveAccount(a);
-    setAccounts((p) => [...p, a]);
-    setNewAcc('');
-    setNewAccBal('');
-    setNewAccSavings(false);
+  /* First time: four questions, only the balance is required */
+  const askKeep = (x: State): Ui => ({ t: 'pad', mode: 'keep', step: true, title: L.ask.keep, chips: x.keep ? [[x.keep, L.keepAs(x.keep)]] : [[0, L.none], ...[10000, 50000].filter((a) => a <= F.balance(x)).map((a): [number, string] => [a, String(a / 100)])] });
+  const finish = (x: State) => {
+    const d = F.dash(x, t);
+    navigator.storage?.persist?.().catch(() => undefined); // ask the browser not to clear the records
+    go({ t: 'slides', slides: [{ c: tone(d.today), b: L.toDash, body: d.raw < 0 ? <><p className="hello">{L.shortBy(-d.raw)}</p><p>{L.shortWhy}</p></> : <><p>{L.ready}</p><Amount a={d.today} /><p>{d.today ? L.readySub : L.readyZero}</p></> }] });
+  };
+  const adopt = (r: Read | { kind: 'old'; state: State }) => {
+    change(r.state, '');
+    if (r.kind === 'backup') { go(null); setToast({ text: L.allBack, undo: s ?? undefined }); } else checkMoved(r.state);
+  };
+  const checkMoved = (x: State) => go({ t: 'pad', mode: 'bal', step: true, title: L.balRight, chips: [[Math.max(0, F.balance(x)), L.yes(F.balance(x))]] });
+
+  const askPay = () => {
+    if (!s?.src) return go({ t: 'plan' });
+    const last = Math.max(0, ...s.tx.filter((x) => x.k === 'in' && x.date > F.plus(t, -45)).map((x) => x.a));
+    go({ t: 'pad', mode: 'pay', title: L.ask.pay(s.src), chips: last ? [[last, L.sameAs(last)]] : [] });
+  };
+  const stamp = <div className="stamp">{L.balanceRight}<small>{D.short(t)}</small></div>;
+  const tell = (x: State, mon: string, ok: boolean) => {
+    const past = mon !== F.monday(t), w = F.week(x, mon), d = F.dash(x, t), diff = w.before === null ? null : w.before - w.total, names = w.days.map((_, i) => D.tiny(F.plus(mon, i)));
+    store({ ...x, told: mon });
+    go({ t: 'slides', slides: [
+      { c: NOTE[50], body: <><p>{L.weekSpent(past)}</p><Amount a={w.total} /><p>{diff === null ? L.firstWeek : diff === 0 ? L.sameWeek : L.weekDiff(diff)}</p></> },
+      { c: NOTE[20], body: w.total ? <><p>{L.topDay}</p><div className="n day-name">{D.weekday(F.plus(mon, w.top))}</div><Bars days={w.days} names={names} />{w.lost > 0 && <p className="fine">{L.withLost(w.lost)}</p>}</> : <p>{L.noSpend}</p> },
+      { c: NOTE[100], b: L.newWeek, body: <>{ok && stamp}{!past && d.tomorrow === null ? <p>{L.lastDay(x.src)}.</p> : <><p>{L.nextWeek(past)}</p><Amount a={past ? d.allow : d.tomorrow!} /><p>{L.perDayMore(past ? d.left : d.left - 1)}</p></>}</> }] });
   };
 
-  const renameAccount = async (a: Account) => {
-    const name = prompt(L.askRenameAccount, a.name)?.trim();
-    if (!name || name === a.name) return;
-    const next = { ...a, name };
-    await db.saveAccount(next);
-    setAccounts((p) => p.map((x) => (x.id === a.id ? next : x)));
+  const spend = (items: Item[]) => {
+    if (!s) return;
+    const next = add(s, items, 'out', t), now = F.dash(next, t).today;
+    change(next, L.saved.out(F.sum(items)));
+    go(now < 0 && now < F.dash(s, t).today ? { t: 'over', undo: s } : null);
+  };
+  const submit = (text: string): string | void => {
+    if (!p) return;
+    const { mode } = p;
+    if (mode === 'out' || mode === 'in' || mode === 'loan') {
+      const r = parseEntry(text);
+      if (r.err) return L.problem(r.err);
+      if (mode === 'out') return spend(r.items);
+      change(add(s!, r.items, mode, t), L.saved[mode](F.sum(r.items)));
+      return go(null);
+    }
+    const a = parseBalance(text), next = draft(text);
+    if (a === null || !next) return L.badAmount;
+    if (mode === 'start') { change(next, ''); return go({ t: 'plan', step: true }); }
+    if (mode === 'keep') {
+      if (a > Math.max(0, F.balance(next)) && a > s!.keep) return L.badKeep(F.balance(next));
+      change(next, '');
+      return go({ t: 'bills', step: true });
+    }
+    if (mode === 'bal') {
+      const r = F.settle(s!, a, t, L.foundIn);
+      change(r.s, '');
+      if (p.step) return go({ t: 'plan', step: true });
+      if (p.story) return tell(r.s, p.story, true);
+      return go({ t: 'slides', slides: [{ c: NOTE[100], b: L.okay, body: <>{stamp}<p>{r.d === 0 ? L.exactly : r.d < 0 ? L.moreThan(-r.d) : L.spreadOver(r.d, r.n)}</p><p>{L.todayYouCan}</p><Amount a={Math.max(0, F.dash(r.s, t).today)} /></> }] });
+    }
+    if (mode === 'pay' && a) return go({ t: 'pad', mode: 'save', income: a, title: L.ask.save, chips: [[0, L.noSave], [5000, '50'], [10000, '100'], [20000, '200']] });
+    const d = F.dash(next, t);
+    if (mode === 'save' && a && d.raw < 0) return L.tooMuch;
+    change(next, '');
+    go({ t: 'slides', slides: [
+      { c: NOTE[50], body: <><p>{L.roundOn}</p><Amount a={d.allow} /><p>{L.roundFor(d.left, mode === 'save' ? a : 0)}</p></> },
+      { c: NOTE[100], body: <><p className="hello">{L.keepCopy}</p><p>{L.keepCopyWhy}</p></>, b: L.makeBackup, on: () => go({ t: 'backup' }), alt: L.later }] });
+  };
+  const hint = (text: string): string => {
+    const r = parseEntry(text), a = parseBalance(text), x = draft(text);
+    if (!p || !x) return '';
+    if (p.mode === 'out' || p.mode === 'in' || p.mode === 'loan') return !r.err && r.items.length > 1 ? L.items(r.items.length, F.sum(r.items)) : '';
+    if (p.mode === 'bal') { const d = F.balance(s!) - a!; return d === 0 ? L.exact : d > 0 ? L.unrecorded(d) : L.extra(-d); }
+    const d = F.dash(x, t);
+    return L.perDay(d.allow, d.left);
   };
 
-  // Shifts the opening balance, so recorded transactions stay as they are.
-  const setBalance = async (a: Account) => {
-    const now = bal.byAccount[a.id] ?? 0;
-    const input = prompt(L.askBalance(a.name), (now / 100).toFixed(2));
-    if (input === null) return;
-    const actual = toSen(input);
-    if (Number.isNaN(actual)) { setErr(L.errBalance); return; }
-    setErr('');
-    const next = { ...a, opening: a.opening + actual - now };
-    await db.saveAccount(next);
-    setAccounts((p) => p.map((x) => (x.id === a.id ? next : x)));
-  };
+  if (status !== 'ready') return <main className="app plain"><p>{status === 'loading' ? L.loading : L.errLoad}</p></main>;
 
-  const removeAccount = async (a: Account) => {
-    const used = txs.some((t) => t.accountId === a.id || t.toAccountId === a.id);
-    if (used && !confirm(L.askDeleteUsed(a.name))) return;
-    if (!used && !confirm(L.askDeleteAccount(a.name))) return;
-    await db.delAccount(a.id);
-    setAccounts((p) => p.filter((x) => x.id !== a.id));
-  };
-
-  const addCat = async () => {
-    const c = newCat.trim();
-    if (!c || cats.some((x) => x === c || cat(x) === c)) return;
-    const next = [...cats, c];
-    await db.setMeta('categories', next);
-    setCats(next);
-    setNewCat('');
-  };
-
-  const renameCat = async (c: string) => {
-    const name = prompt(L.askRenameCat, cat(c))?.trim();
-    if (!name || name === c || name === cat(c)) return;
-    const next = cats.map((x) => (x === c ? name : x));
-    await db.setMeta('categories', next);
-    setCats(next);
-    const affected = txs.filter((t) => t.category === c);
-    for (const t of affected) { const u = { ...t, category: name }; await db.saveTx(u); }
-    if (affected.length) setTxs((p) => p.map((t) => (t.category === c ? { ...t, category: name } : t)));
-  };
-
-  const removeCat = async (c: string) => {
-    const used = txs.some((t) => t.category === c);
-    if (used) { alert(L.catUsed); return; }
-    if (!confirm(L.askDeleteCat(cat(c)))) return;
-    const next = cats.filter((x) => x !== c);
-    await db.setMeta('categories', next);
-    setCats(next);
-  };
-
-  const shiftMonth = (d: number) => {
-    const [y, m] = month.split('-').map(Number);
-    const dt = new Date(y, m - 1 + d, 1);
-    setMonth(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`);
-  };
-
-  const monthLabel = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1)
-    .toLocaleString(LOCALE[lang], { month: 'long', year: 'numeric' });
-
-  const exportJson = () => {
-    const b: Backup = { version: 1, exportedAt: new Date().toISOString(), accounts, categories: cats, transactions: txs };
-    const blob = new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `duitku-backup-${todayStr()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const importJson = async (f: File) => {
-    setErr('');
-    let b: Backup;
-    try {
-      b = JSON.parse(await f.text()) as Backup;
-      checkBackup(b);
-    } catch { setErr(L.errFile); return; }
-    if (!confirm(L.askImport(b.exportedAt))) return;
-    try {
-      await db.replaceAll(b);
-    } catch { setErr(L.errRestore); return; }
-    setAccounts(b.accounts);
-    setTxs(b.transactions);
-    setCats(b.categories);
-    setEditingId(null); // the edited record may no longer exist
-    setForm(emptyForm);
-    flash(L.restored);
-  };
-
-  const wipe = async () => {
-    if (!confirm(L.askWipe)) return;
-    if (!confirm(L.askWipe2)) return;
-    await db.replaceAll({ accounts: [], transactions: [], categories: cats });
-    setTxs([]);
-    setAccounts([]);
-  };
-
-  if (!loaded) return <main className="wrap"><p className="muted">{L.loading}</p></main>;
-
-  const needsAccount = accounts.length === 0;
+  const typed = draft(q), v = typed ?? s ?? F.blank(0, t), d = F.dash(v, t), stale = !typed && !!s && F.quiet(s, t) >= 3, due = F.isPayday(v, t);
+  const yesterday = s && !typed && !d.spent && s.start < t && !s.tx.some((x) => x.date === t) ? F.dash({ ...s, tx: s.tx.filter((x) => x.date !== t) }, F.plus(t, -1)) : null;
+  const rose = yesterday && yesterday.left > 1 ? d.allow - yesterday.allow : 0;
+  const chips = s ? s.mine ?? F.usual(s, t) : [], ready = s && F.story(s, t), w = s && F.week(s, F.monday(t));
+  const short = s && s.sel !== `${t}:${d.today}` ? Math.max(-d.today, -d.raw) : 0, run = s && !s.src ? F.runway(s, t) : null;
+  const g = s && F.trend(s, t), ahead = g && g.prev.length ? g.prev[Math.min(g.me.length, g.prev.length) - 1] - g.me[g.me.length - 1] : null;
+  const rec = ui?.t === 'edit' && s ? s.tx.find((x) => x.id === ui.id) ?? s.loans.find((x) => x.id === ui.id) : undefined;
+  const moved = !s && old ? fromOld(old, t, (c) => catName(c, lang)) : null;
+  const common = s && { s, t, L, onClose: dismiss };
+  const footer = <footer>DuitKu v{__APP_VERSION__}<span aria-hidden="true"> · </span>{L.madeBy} <a href="https://github.com/mAzmeerm" target="_blank" rel="noreferrer">mAzmeerm</a></footer>;
+  const langs = <div className="seg" role="group" aria-label={L.language}>{([['bm', 'BM', 'Bahasa Melayu'], ['en', 'EN', 'English']] as [Lang, string, string][]).map(([l, tag, name]) => <button type="button" key={l} aria-label={name} aria-pressed={lang === l} onClick={() => { saveLang(l); setLang(l); setToast(null); }}>{tag}</button>)}</div>;
 
   return (
-    <main className="wrap">
-      <header className="top">
-        <h1>DuitKu</h1>
-        <div className="monthnav">
-          <button onClick={() => shiftMonth(-1)} aria-label={L.prevMonth}>‹</button>
-          <span>{monthLabel}</span>
-          <button onClick={() => shiftMonth(1)} aria-label={L.nextMonth}>›</button>
+    <main className="app">
+      <div {...(ui ? { inert: '' } as object : {})}>
+        <div className="now" style={{ background: tone(d.today) }}>
+          <header>
+            <button onClick={() => go({ t: 'month', m: F.month(t) })}>{D.month(F.month(t))}<Icon d={NEXT} s={18} /></button>
+            <button className="left" aria-label={`${due ? L.leftDue(v.src) : L.left(v.src, d.left)}. ${L.changePlan}`} onClick={() => go({ t: 'plan' })}>{due ? L.leftDue(v.src) : L.left(v.src, d.left)}<Icon d={NEXT} s={18} /></button>
+          </header>
+          <div className="say">
+            <span>{d.today < 0 ? L.over : typed ? L.willBe : stale ? L.estimate : L.canSpend}</span>
+            <BigNumber sen={Math.abs(d.today)} />
+            <em>{d.raw < 0 ? L.short(-d.raw) : stale && s ? L.stale(F.quiet(s, t)) : d.tomorrow === null ? L.lastDay(v.src) : d.today < 0 ? L.okTomorrow(d.tomorrow) : rose > 0 ? L.rose(rose) : L.tomorrow(d.tomorrow)}</em>
+          </div>
+          <Pile sen={d.today} fx={fx} />
         </div>
-      </header>
+        <div className="home" ref={home}>
+          {s && w && g && <>
+            {(due || (s.src && d.left <= 5)) && <button className={due ? 'wk ready' : 'wk'} onClick={askPay}><span><strong>{L.payCard(s.src)}</strong><span className="sub">{L.payCardSub(s.src)}</span></span></button>}
+            {short > 0 && <button className="wk ready" onClick={() => go({ t: 'over' })}><span><strong>{d.today < 0 ? L.overCard(short) : L.shortCard(short)}</strong><span className="sub">{L.chooseWay}</span></span></button>}
+            <div className="uh"><h3>{L.usual}</h3><button aria-label={L.changeUsual} onClick={() => go({ t: 'chips' })}>{L.change}</button></div>
+            <div className="use">{chips.length ? chips.map((c, i) => <button key={i} onClick={() => spend([c])}>{plain(c.a)}<small>{c.l ?? L.noName}</small></button>) : <p className="sub">{L.noUsual}</p>}</div>
+            <h3>{ahead === null ? L.spendMonth : +t.slice(8) < 3 ? L.thisVsLast : L.ahead(ahead)}</h3>
+            <Trend {...g} L={L} />
+            <button className={ready ? 'wk ready' : 'wk'} onClick={() => (ready ? go({ t: 'pad', mode: 'bal', story: ready, title: L.beforeStory }) : tell(s, F.monday(t), false))}>
+              <span><strong>{ready ? L.storyReady : <>{L.thisWeek}<br />{rm(w.total)}</>}</strong><span className="sub">{ready || s.told === w.mon ? L.open : L.storyOn}</span></span><Bars days={ready ? F.week(s, ready).days : w.days} />
+            </button>
+            <div className="rw"><span>{L.realBalance}<span className="sub">{s.checked === t ? L.checkedToday : L.checkedAgo(F.between(s.checked, t))}</span></span><b>{rm(d.bal)}</b></div>
+            <button className="rw" onClick={() => go({ t: 'plan' })}><span>{L.savings}<span className="sub">{L.savingsSub}</span></span><b>{rm(s.keep)}</b></button>
+            {run !== null && <div className="rw"><span>{L.lasts}<span className="sub">{L.lastsSub}</span></span><b>{L.days(run)}</b></div>}
 
-      {err && <p className="err">{err}</p>}
-      {msg && <p className="ok">{msg}</p>}
+            <div className="uh gap"><h3>{L.bills}</h3><button onClick={() => go({ t: 'bills' })}>{s.bills.length ? L.change : L.add}</button></div>
+            {s.bills.length === 0 && <p className="sub">{L.noBills}</p>}
+            {[...s.bills].sort((a, b) => (a.due < b.due ? -1 : 1)).map((b) => <div className="rw" key={b.id}><span>{b.l}<span className="sub">{rm(b.a)}, {b.due < t ? L.lateSince(D.short(b.due)) : L.dueOn(D.short(b.due))}{b.due < s.next ? `, ${L.aside}` : ''}</span></span><button className="quiet" aria-label={`${L.pay} ${b.l}`} onClick={() => change(F.payBill(s, b, t), L.billPaid(b.l))}>{L.pay}</button></div>)}
+            {s.loans.filter((x) => !x.paid).map((x) => <div className="rw" key={x.id}><span>{L.borrowed(x.l ?? L.noName)}<span className="sub">{rm(x.a)}, {D.short(x.date)}</span></span><button className="quiet" onClick={() => change({ ...s, loans: s.loans.map((y) => (y === x ? { ...x, paid: t } : y)) }, L.loanDone)}>{L.paidBack}</button></div>)}
 
-      {tab === 'home' && (
-        <>
-          <section className="cards">
-            <div className="card big"><span>{L.available}</span><strong>{rm(bal.avail)}</strong></div>
-            <div className="card"><span>{L.totalSavings}</span><strong>{rm(bal.savings)}</strong></div>
-            <div className="card"><span>{L.income(monthLabel)}</span><strong className="in">+{rm(sum.income)}</strong></div>
-            <div className="card"><span>{L.expenses(monthLabel)}</span><strong className="out">−{rm(sum.expenses)}</strong></div>
-            <div className="card"><span>{L.savedMonth}</span><strong>{rm(sum.savingsIn)}</strong></div>
-            <div className="card"><span>{L.withdrawnMonth}</span><strong>{rm(sum.savingsOut)}</strong></div>
-          </section>
-          <h2>{L.recent}</h2>
-          {recent.length === 0 ? (
-            <p className="muted">{L.noTx}</p>
-          ) : (
-            <ul className="list">{recent.map((t) => <TxRow key={t.id} t={t} accName={accName} L={L} cat={cat} />)}</ul>
-          )}
-        </>
-      )}
-
-      {tab === 'tx' && (
-        <>
-          <h2>{editingId ? L.editTx : L.addTx}</h2>
-          {needsAccount ? (
-            <p className="muted">{L.needAccount}</p>
-          ) : (
-            <form className="form" onSubmit={(e) => { e.preventDefault(); saveTx(); }}>
-              <label>{L.amount}<input inputMode="decimal" placeholder="0.00" value={form.amount} onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))} /></label>
-              <label>{L.date}<input type="date" value={form.date} onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))} /></label>
-              <label>{L.type}<select value={form.type} onChange={(e) => setForm((p) => ({ ...p, type: e.target.value as TxType }))}>
-                {TX_TYPES.map((t) => <option key={t} value={t}>{L.types[t]}</option>)}
-              </select></label>
-              {form.type !== 'transfer' && (
-                <label>{L.category}<select value={form.category} onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}>
-                  <option value="">{L.choose}</option>
-                  {cats.map((c) => <option key={c} value={c}>{cat(c)}</option>)}
-                </select></label>
-              )}
-              <label>{L.account}<select value={form.accountId} onChange={(e) => setForm((p) => ({ ...p, accountId: e.target.value }))}>
-                <option value="">{L.choose}</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.savings ? ` (${L.savingsTag})` : ''}</option>)}
-              </select></label>
-              {form.type === 'transfer' && (
-                <label>{L.toAccount}<select value={form.toAccountId} onChange={(e) => setForm((p) => ({ ...p, toAccountId: e.target.value }))}>
-                  <option value="">{L.choose}</option>
-                  {accounts.filter((a) => a.id !== form.accountId).map((a) => <option key={a.id} value={a.id}>{a.name}{a.savings ? ` (${L.savingsTag})` : ''}</option>)}
-                </select></label>
-              )}
-              <label>{L.note}<input placeholder={L.noteHint} value={form.note} onChange={(e) => setForm((p) => ({ ...p, note: e.target.value }))} /></label>
-              <div className="row">
-                <button type="submit">{editingId ? L.save : L.add}</button>
-                {editingId && <button type="button" className="ghost" onClick={() => { setEditingId(null); setForm(emptyForm); }}>{L.cancel}</button>}
-              </div>
-            </form>
-          )}
-
-          <h2>{L.history(monthLabel)}</h2>
-          <div className="row filters">
-            <select value={filterCat} onChange={(e) => setFilterCat(e.target.value)}>
-              <option value="">{L.allCats}</option>
-              {cats.map((c) => <option key={c} value={c}>{cat(c)}</option>)}
-            </select>
-            <select value={filterAcc} onChange={(e) => setFilterAcc(e.target.value)}>
-              <option value="">{L.allAccounts}</option>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </div>
-          {monthTxs.length === 0 ? (
-            <p className="muted">{L.noTxMonth}</p>
-          ) : (
-            <ul className="list">
-              {monthTxs.map((t) => (
-                <li key={t.id}>
-                  <TxRow t={t} accName={accName} L={L} cat={cat} />
-                  <div className="row small">
-                    <button className="ghost" onClick={() => startEdit(t)}>{L.edit}</button>
-                    <button className="ghost danger" onClick={() => removeTx(t.id)}>{L.del}</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-
-      {tab === 'accounts' && (
-        <>
-          <h2>{L.accounts}</h2>
-          {accounts.length === 0 && <p className="muted">{L.noAccounts}</p>}
-          <ul className="list">
-            {accounts.map((a) => (
-              <li key={a.id} className="accrow">
-                <div><strong>{a.name}</strong>{a.savings && <span className="tag">{L.savingsTag}</span>}<br /><span className="muted">{rm(bal.byAccount[a.id] ?? 0)}</span></div>
-                <div className="row small">
-                  <button className="ghost" onClick={() => setBalance(a)}>{L.setBalance}</button>
-                  <button className="ghost" onClick={() => renameAccount(a)}>{L.rename}</button>
-                  <button className="ghost danger" onClick={() => removeAccount(a)}>{L.del}</button>
-                </div>
-              </li>
-            ))}
-            {bal.loose !== 0 && <li><strong>{L.loose}</strong> <span className="muted">{L.looseHint}</span><br /><span className="muted">{rm(bal.loose)}</span></li>}
-          </ul>
-          <div className="row">
-            <input placeholder={L.newAccount} value={newAcc} onChange={(e) => setNewAcc(e.target.value)} />
-            <input inputMode="decimal" placeholder={L.balanceNow} aria-label={L.balanceNowLabel} value={newAccBal} onChange={(e) => setNewAccBal(e.target.value)} />
-            <label className="check"><input type="checkbox" checked={newAccSavings} onChange={(e) => setNewAccSavings(e.target.checked)} /> {L.savingsTag}</label>
-            <button onClick={addAccount}>{L.add}</button>
-          </div>
-
-          <h2>{L.categories}</h2>
-          <ul className="chips">
-            {cats.map((c) => (
-              <li key={c}>{cat(c)}
-                <button className="ghost" onClick={() => renameCat(c)} aria-label={L.renameItem(cat(c))}>✎</button>
-                <button className="ghost danger" onClick={() => removeCat(c)} aria-label={L.deleteItem(cat(c))}>×</button>
-              </li>
-            ))}
-          </ul>
-          <div className="row">
-            <input placeholder={L.newCat} value={newCat} onChange={(e) => setNewCat(e.target.value)} />
-            <button onClick={addCat}>{L.add}</button>
-          </div>
-        </>
-      )}
-
-      {tab === 'more' && (
-        <>
-          <h2>{L.language}</h2>
-          <div className="row">
-            {([['bm', 'Bahasa Melayu'], ['en', 'English']] as [Lang, string][]).map(([l, name]) => (
-              <button key={l} lang={l === 'bm' ? 'ms' : 'en'} className={lang === l ? '' : 'ghost'} aria-pressed={lang === l} onClick={() => pickLang(l)}>{name}</button>
-            ))}
-          </div>
-
-          <h2>{L.backup}</h2>
-          <div className="stack">
-            <button onClick={exportJson} disabled={txs.length === 0 && accounts.length === 0}>{L.exportBtn}</button>
-            <button className="ghost" onClick={() => fileRef.current?.click()}>{L.importBtn}</button>
-            <input ref={fileRef} type="file" accept="application/json" hidden
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) importJson(f); e.target.value = ''; }} />
-            <button className="ghost danger" onClick={wipe}>{L.wipeBtn}</button>
-          </div>
-          <p className="muted">{L.backupInfo}</p>
-        </>
-      )}
-
-      <nav className="tabs">
-        {(['home', 'tx', 'accounts', 'more'] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => { setTab(t); setErr(''); }}>
-            {L.tabs[t]}
-          </button>
-        ))}
-      </nav>
-    </main>
-  );
-}
-
-function TxRow({ t, accName, L, cat }: { t: Tx; accName: (id: string) => string; L: Text; cat: (c: string) => string }) {
-  const sign = t.type === 'income' || t.type === 'savings_out' ? '+' : '−';
-  const cls = t.type === 'income' ? 'in' : t.type === 'expense' ? 'out' : '';
-  const detail =
-    t.type === 'transfer' ? `${accName(t.accountId)} → ${accName(t.toAccountId ?? '')}` : accName(t.accountId);
-  return (
-    <div className="tx">
-      <div>
-        <strong>{t.type === 'transfer' ? L.types.transfer : cat(t.category)}</strong>
-        <span className="muted"> · {L.types[t.type]} · {detail}</span><br />
-        <span className="muted">{t.date}{t.note ? ` · ${t.note}` : ''}</span>
+            <h3 className="gap">{L.data}</h3>
+            <div className="rw"><span>{L.backup}<span className="sub">{!s.backup ? L.noBackup : s.backup === t ? L.backupToday : L.backupAgo(F.between(s.backup, t))}</span></span><button className="quiet" onClick={() => go({ t: 'backup' })}>{L.makeBackup}</button></div>
+            <div className="rw"><span>{L.bring}<span className="sub">{L.bringSub}</span></span><button className="quiet" onClick={() => go({ t: 'bring' })}>{L.choose}</button></div>
+            {old && <div className="rw"><span>{L.oldData}<span className="sub">{L.oldDataSub}</span></span><button className="quiet" onClick={() => download(`duitku-v1-${t}.json`, JSON.stringify(old, null, 1))}>{L.download}</button></div>}
+            <div className="rw"><span>{L.language}</span>{langs}</div>
+            {footer}
+          </>}
+        </div>
+        <div className="bar"><button className="quiet" onClick={() => go({ t: 'pad', mode: 'bal', title: L.ask.bal })}>{L.check}</button><button className="main" ref={main} onClick={() => go({ t: 'pad', mode: 'out' })}>{L.spend}</button></div>
       </div>
-      <strong className={cls}>{sign}{rm(t.amount).replace('RM ', 'RM ')}</strong>
-    </div>
+
+      {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button onClick={() => { store(toast.undo!); setFx(null); setToast({ text: L.undone }); }}>{L.undo}</button>}</div>}
+
+      {ui?.t === 'hello' && <div className="story" style={{ background: NOTE[50] }}>
+        <div className="top">{langs}</div>
+        <div className="body">
+          <div className="hand" aria-hidden="true"><div className="pile">{[20, 10, 1].map((n, i) => <Note key={n} n={n} r={(i - 1) * 13} />)}</div></div>
+          <h1 className="hello">{moved ? L.moved : L.hello}</h1><p>{moved ? L.movedSub(moved.tx.length, F.balance(moved), moved.keep) : L.helloSub}</p>
+        </div>
+        {moved ? <><button onClick={() => adopt({ kind: 'old', state: moved })}>{L.useOld}</button><button className="alt" onClick={() => go({ t: 'pad', mode: 'start', step: true, title: L.ask.start })}>{L.startEmpty}</button></>
+          : <><button onClick={() => go({ t: 'pad', mode: 'start', step: true, title: L.ask.start })}>{L.begin}</button><button className="alt" onClick={() => go({ t: 'bring' })}>{L.haveData}</button></>}
+        {footer}
+      </div>}
+      {p && <Pad mode={p.mode} title={p.title} chips={p.chips} L={L} ok={p.step || p.mode === 'pay' ? L.next : L.save} skip={p.story || p.mode === 'keep' ? L.skip : p.mode === 'pay' ? L.notYet : undefined}
+        onMode={(mode) => go({ t: 'pad', mode })} onType={setQ} hint={hint} onOk={submit} onClose={dismiss}
+        onSkip={() => (p.story ? tell(s!, p.story, false) : go(p.mode === 'pay' ? { t: 'plan' } : { t: 'bills', step: true }))} />}
+      {common && ui?.t === 'plan' && <PlanSheet {...common} step={ui.step} onPaid={askPay} onClose={() => go(ui.step ? askKeep(common.s) : null)} onDone={(x, m) => { change(x, ui.step ? '' : m); go(ui.step ? askKeep(x) : null); if (!ui.step) setToast({ text: m, undo: common.s }); }} />}
+      {common && ui?.t === 'bills' && <BillsSheet {...common} step={ui.step} onClose={() => (ui.step ? finish(common.s) : go(null))} onDone={(x, m) => { if (ui.step) { change(x, ''); finish(x); } else { go(null); change(x, m); } }} />}
+      {common && ui?.t === 'chips' && <ChipsSheet {...common} chips={chips} onDone={(x, m) => { go(null); change(x, m); }} />}
+      {common && ui?.t === 'over' && <OverSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} onPlan={() => go({ t: 'plan' })} onUndo={ui.undo && (() => { store(ui.undo!); setFx(null); go(null); setToast({ text: L.spendCancelled }); })} />}
+      {ui?.t === 'bring' && <BringSheet t={t} L={L} D={D} replacing={!!s} cat={(c) => catName(c, lang)} onClose={dismiss} onRead={adopt} />}
+      {common && ui?.t === 'backup' && <BackupSheet {...common} onSaved={store} />}
+      {s && (ui?.t === 'month' || ui?.t === 'edit') && <MonthPage s={s} m={ui.m} L={L} D={D} onClose={dismiss} onMonth={(m) => go({ t: 'month', m })} onEdit={(id) => go({ t: 'edit', m: ui.m, id })} />}
+      {common && ui?.t === 'edit' && rec && <EditSheet {...common} rec={rec} onDone={(x, m) => { change(x, m); go({ t: 'month', m: ui.m }); setToast({ text: m, undo: common.s }); }} />}
+      {ui?.t === 'slides' && <Story slides={ui.slides} L={L} onEnd={() => { home.current?.scrollTo(0, 0); go(null); }} />}
+    </main>
   );
 }

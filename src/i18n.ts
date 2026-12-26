@@ -1,75 +1,129 @@
-import type { TxType } from './types';
+import { rm } from './types';
+import type { FileError } from './data';
+import type { Source } from './flow';
+import type { Problem } from './parse';
+
+const D = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+const srcEn = { salary: 'Salary', allowance: 'Allowance' }, srcBm = { salary: 'Gaji', allowance: 'Elaun' };
 
 const en = {
-  loading: 'Loading…',
-  tabs: { home: 'Home', tx: 'Transact', accounts: 'Accounts', more: 'Settings' },
-  types: { income: 'Income', expense: 'Expense', savings_in: 'Savings transfer', savings_out: 'Savings withdrawal', transfer: 'Transfer' } as Record<TxType, string>,
-  prevMonth: 'Previous month', nextMonth: 'Next month',
-  available: 'Available balance', totalSavings: 'Total savings', savedMonth: 'Saved this month', withdrawnMonth: 'Withdrawn this month',
-  income: (month: string) => `${month} income`, expenses: (month: string) => `${month} expenses`,
-  recent: 'Recent transactions', noTx: 'No transactions yet. Add your first one under Transact.',
-  addTx: 'Add transaction', editTx: 'Edit transaction', needAccount: 'Create an account first (under Accounts) before adding transactions.',
-  amount: 'Amount (RM)', date: 'Date', type: 'Type', category: 'Category', account: 'Account', toAccount: 'To account', choose: '— choose —', savingsTag: 'savings',
-  note: 'Note (optional)', noteHint: 'e.g. lunch',
-  save: 'Save changes', add: 'Add', cancel: 'Cancel', edit: 'Edit', del: 'Delete', rename: 'Rename',
-  history: (month: string) => `History — ${month}`, allCats: 'All categories', allAccounts: 'All accounts', noTxMonth: 'No transactions this month.',
-  accounts: 'Accounts', noAccounts: 'No accounts yet. Add one below — e.g. Cash, RHB.', setBalance: 'Set balance',
-  loose: 'Savings transfers', looseHint: '(not in a named account)', newAccount: 'New account name', balanceNow: 'Balance now', balanceNowLabel: 'Balance now (RM)',
-  categories: 'Categories', newCat: 'New category', renameItem: (n: string) => `Rename ${n}`, deleteItem: (n: string) => `Delete ${n}`,
-  language: 'Language', backup: 'Backup & data', exportBtn: 'Export backup (JSON)', importBtn: 'Import backup', wipeBtn: 'Delete all data…',
-  backupInfo: 'Backups are plain JSON files you keep yourself. Importing replaces all current data after confirmation. Works fully offline — data lives only in this device.',
-  deleted: '(deleted)',
-  txUpdated: 'Transaction updated.', txAdded: 'Transaction added.', txDeleted: 'Transaction deleted.', restored: 'Backup restored.',
-  errLoad: 'Could not load saved data.', errSave: 'Could not save. Storage may be unavailable.', errBalance: 'Enter the balance like 722.50 or 1,200.',
-  errFile: 'Invalid backup file. Nothing was changed.', errRestore: 'Could not restore. Your current data is unchanged.',
-  errAmount: 'Enter an amount above 0, like 12.50 or 1,200.', errDate: 'Invalid date.', errCategory: 'Category is required.', errAccount: 'Account is required.', errToAccount: 'Choose a different destination account.',
-  askDeleteTx: 'Delete this transaction?', askRenameAccount: 'Rename account', askRenameCat: 'Rename category',
-  askBalance: (n: string) => `Actual balance in ${n} now (RM)`,
-  askDeleteUsed: (n: string) => `"${n}" has transactions. Delete anyway? Its history stays but balances ignore it.`,
-  askDeleteAccount: (n: string) => `Delete account "${n}"?`, askDeleteCat: (n: string) => `Delete category "${n}"?`,
-  catUsed: 'Category is used by transactions and cannot be deleted. Rename it or re-categorize those first.',
-  askImport: (at: string) => `Replace all data with backup from ${at}? This cannot be undone.`,
-  askWipe: 'Delete ALL data? This cannot be undone. Export a backup first.', askWipe2: 'Really delete everything?',
+  loading: 'Loading…', errLoad: 'Could not open your saved data. Close the app and open it again.', errSave: 'Not saved. Your phone storage may be full.',
+  src: srcEn, srcSeg: 'None fixed',
+  // Dashboard
+  left: (s: Source, n: number) => (n === 1 ? 'Last day' : s ? `${srcEn[s]} in ${D(n)}` : `Last ${n} more days`), leftDue: (s: Source) => (s ? `${srcEn[s]} due` : 'Period ended'), changePlan: 'Change income and days',
+  canSpend: 'You can spend today', willBe: 'Today will become', over: 'Over for today', estimate: 'Only an estimate for today',
+  short: (a: number) => `Short by ${rm(a)}. Savings or bill money is being used`, stale: (n: number) => `No records for ${D(n)}. Check your balance?`,
+  lastDay: (s: Source): string => (s ? `${srcEn[s]} comes next` : 'Last day of this period'), rose: (a: number) => `Up ${rm(a)}. What you did not spend carried over`,
+  okTomorrow: (a: number) => `It's fine. Tomorrow becomes ${rm(a)}`, tomorrow: (a: number) => `Tomorrow ${rm(a)}, if you stop here`,
+  payCard: (s: Source) => (s ? `Has your ${srcEn[s].toLowerCase()} come in?` : 'This period has ended'), payCardSub: (s: Source): string => (s ? 'Tap to start a new round' : 'Tap to set how long the money must last'),
+  overCard: (a: number) => `Over by ${rm(a)}`, shortCard: (a: number) => `Short by ${rm(a)}`, chooseWay: 'Choose how to cover it',
+  usual: 'The usual? One tap', change: 'Change', changeUsual: 'Change the one-tap buttons', noName: 'No name', noUsual: 'What you buy often will show here. Or tap Change to set your own.',
+  thisVsLast: 'This month and last month', spendMonth: 'Spending this month', ahead: (a: number) => `${rm(Math.abs(a))} ${a >= 0 ? 'less' : 'more'} than last month`,
+  day: (n: number) => `Day ${n}`, versus: (a: string, b: string) => `${a} against ${b}`, lastMonth: 'Last month', thisMonth: 'This month', graph: (a: string, b: string) => `Running total of spending. This month ${a}${b ? `, last month ${b} on the same day` : ''}.`,
+  storyReady: 'Your week story is ready', open: 'Tap to open', thisWeek: 'This week', storyOn: 'The story is ready on Sunday',
+  realBalance: 'Real balance', checkedToday: 'Checked today', checkedAgo: (n: number) => `Checked ${D(n)} ago`, savings: 'Savings', savingsSub: 'Set aside. Tap to change', lasts: 'All money lasts', lastsSub: 'Savings included, at your current pace', days: D,
+  bills: 'Bills and debts', add: 'Add', noBills: 'Rent, car, PTPTN, road tax. Set aside first, so the daily number is honest.', bill: 'Bill', aside: 'set aside', dueOn: (d: string) => `due ${d}`, lateSince: (d: string) => `overdue since ${d}`, pay: 'Pay', billPaid: (n: string) => `${n} paid`,
+  borrowed: (n: string) => `${n} borrowed`, paidBack: 'Paid back?', loanDone: 'Loan paid back',
+  data: 'Data and settings', backup: 'Backup', noBackup: 'Never made', backupToday: 'Made today', backupAgo: (n: number) => `${D(n)} ago`, makeBackup: 'Make backup', bring: 'Bring data in', bringSub: 'Notes, old DuitKu, or a backup', choose: 'Choose', language: 'Language',
+  oldData: 'Data from the first app', oldDataSub: 'Still kept as it was', download: 'Download', madeBy: 'Made by', check: 'Check balance', spend: 'Spend',
+  // Keypad
+  modes: { out: 'Spend', in: 'Money in', loan: 'Lend' }, close: 'Close', skip: 'Skip', next: 'Next', save: 'Save', del: 'Delete one', input: 'Amount or words', notYet: 'Not yet',
+  ask: { bal: 'What is your balance now?', start: '1/4 Balance now?', keep: '3/4 Set savings aside?', pay: (s: Source) => `How much ${s ? srcEn[s].toLowerCase() : 'came in'}?`, save: 'How much to save first?' }, balRight: '1/4 Is this balance right?', beforeStory: 'Before the story: balance now?',
+  ph: { out: '13.5 or 8+3.5', in: 'gift 50', loan: 'brother 50', bal: '1172.40 or 800+45+60', start: '1172.40 or 800+45+60', keep: '100', pay: '750', save: '100' },
+  tip: { out: 'Watch the number above change as you type.', in: '', loan: 'Name and amount. It comes back when they pay.', bal: 'Whatever you forgot, the app works out.', start: 'Bank, e-wallet and cash. Add them all.', keep: 'Money you do not want touched. You can change it later.', pay: 'What is left over carries on.', save: 'Set aside first, before the daily number.' },
+  exact: 'Exactly as calculated', unrecorded: (a: number) => `${rm(a)} not recorded`, extra: (a: number) => `${rm(a)} more than calculated`, perDay: (a: number, n: number) => `${rm(a)} a day for ${D(n)}`, items: (n: number, a: number) => `${n} items = ${rm(a)}`,
+  yes: (a: number) => `Yes, ${rm(a)}`, keepAs: (a: number) => `Keep ${rm(a)}`, none: 'None yet', noSave: 'Save nothing', sameAs: (a: number) => `Same as last time: ${rm(a)}`,
+  badAmount: 'Type an amount like 722.50 or 800+45+60.', badKeep: (a: number) => `Your balance is ${rm(a)}. Savings cannot be more than that.`, tooMuch: 'Too much. Nothing would be left to spend.', saved: { out: (a: number) => `${rm(a)} spent`, in: (a: number) => `${rm(a)} came in`, loan: (a: number) => `${rm(a)} lent` }, foundIn: 'Money in, not recorded',
+  // Stories
+  balanceRight: 'Balance right', okay: 'Okay', exactly: 'Exactly as calculated.', moreThan: (a: number) => `${rm(a)} more than calculated.`, spreadOver: (a: number, n: number) => `${rm(a)} was not recorded, ${n > 1 ? `spread over ${D(n)}` : 'counted today'}. No need to remember it.`, todayYouCan: 'Today you can spend',
+  weekSpent: (past: boolean) => `${past ? 'Last' : 'This'} week you spent`, firstWeek: 'Your first week, so nothing to compare yet.', sameWeek: 'The same as the week before.', weekDiff: (a: number) => `${rm(Math.abs(a))} ${a > 0 ? 'less' : 'more'} than the week before.`, topDay: 'Most expensive day', withLost: (a: number) => `Includes ${rm(a)} not recorded, spread evenly.`, noSpend: 'You spent nothing all week.', newWeek: 'Start the new week', nextWeek: (past: boolean) => `From ${past ? 'today' : 'tomorrow'} you have`, perDayMore: (n: number) => `a day, for ${D(n)} more.`,
+  roundOn: 'A new round begins.', roundFor: (n: number, a: number) => `a day, for ${D(n)}. ${a ? `${rm(a)} is safe in savings.` : 'Your savings were not touched.'}`, keepCopy: 'Keep a copy of your records?', keepCopyWhy: 'One file. If you lose the phone, you do not lose your records.', later: 'Later',
+  // First time
+  hello: 'How much can I spend today?', helloSub: 'Answer four questions and the app works it out. Only the balance is required. Your data stays on this phone, no account.', begin: 'Start', haveData: 'I have old data',
+  moved: 'New DuitKu, same records', movedSub: (n: number, b: number, k: number) => `${n} records are ready. Balance ${rm(b)}, including ${rm(k)} savings. Your original data is still kept.`, useOld: 'Use my records', startEmpty: 'Start empty',
+  ready: 'Done. Today you can spend', readySub: 'Spend less and tomorrow goes up. Go over and the app helps you recover.', readyZero: 'There is no money to divide yet. Add it when it comes and the daily number appears.', shortBy: (a: number) => `Short by ${rm(a)}`, shortWhy: 'Savings and bills are more than your balance. You can change either one any time.', toDash: 'Open dashboard',
+  // Sheets
+  cancel: 'Cancel', planTitle: 'My money now', planStep: '2/4 Where does money come from?', nextWhen: (s: Source) => `When is your next ${s ? srcEn[s].toLowerCase() : ''}?`, lastHow: 'How many days must this money last?', savingsRM: 'Savings set aside (RM)',
+  formula: (b: number, k: number, o: number) => `Balance ${rm(b)} − savings ${rm(k)} − bills ${rm(o)}`, formula2: (n: number) => `÷ ${D(n)} = `, aDay: (a: number) => `${rm(a)} a day`, badDate: 'Pick a date from tomorrow up to one year ahead.', badDays: 'Days must be between 1 and 365.', badSavings: 'Type savings like 600.00.', planSaved: 'Plan updated', gotPaid: (s: Source) => `My ${s ? srcEn[s].toLowerCase() : ''} is in`,
+  chipsTitle: 'The usual', chipsNote: 'Up to six buttons. Old records do not change.', addChip: '+ Add button', auto: 'Follow what I buy often', chipsSaved: 'Buttons updated', name: 'Name', price: 'Amount (RM)', remove: (n: string) => `Remove ${n || 'this row'}`, badPrice: (n: string) => `The amount for ${n} is not clear. Write it like 6.20.`,
+  billsTitle: 'Bills and debts', billsStep: '4/4 Any regular bills?', billsNote: 'Bills due before your next money are set aside from the daily number.', addBill: '+ Add bill', nextDue: 'Next due', repeat: 'Repeats', every: { 1: 'Monthly', 12: 'Yearly', 0: 'Once' }, badDue: (n: string) => `Pick a due date for ${n}.`, billsSaved: 'Bills updated',
+  overTitle: (a: number) => `Over by ${rm(a)}. How do you want to cover it?`, shortTitle: (a: number) => `Short by ${rm(a)}. How do you want to cover it?`, ways: { spread: (s: Source) => `Spread until ${s ? srcEn[s].toLowerCase() : 'the period ends'}`, tomorrow: 'Cover it tomorrow only', savings: 'Take it from savings' },
+  afterSpread: (a: number | null) => (a === null ? 'The next round gets a little less' : `${rm(a)} a day, from tomorrow`), afterTomorrow: (a: number, b: number) => `Tomorrow ${rm(a)}, then back to ${rm(b)}`, afterSavings: (k: number, a: number | null) => `Savings become ${rm(k)}${a === null ? '' : `, tomorrow ${rm(a)}`}`,
+  overWhy: 'The money runs out before the next money comes. If savings are not enough, look at your bills and dates.', editPlan: 'Change plan', undoSpend: 'Cancel this spend', covered: { spread: 'Spread out', tomorrow: 'Tomorrow covers it', savings: 'Taken from savings' }, spendCancelled: 'Spend cancelled', undone: 'Undone', undo: 'Undo',
+  bringTitle: 'Bring data in', bringFile: 'Backup file (old or new DuitKu)', bringNotes: 'Or paste your notes', bringWarn: 'This replaces all current data. Make a backup first if you want to keep it.', useThis: 'Use this data', badFile: 'This file cannot be read.', allBack: 'Everything is back',
+  got: { notes: (n: number) => `${n} ${n === 1 ? 'month' : 'months'} from notes`, old: (n: number) => `Old DuitKu: ${n} records`, backup: (n: number) => `DuitKu backup: ${n} records` }, gotBal: (b: number, k: number) => `Balance ${rm(b)}, savings ${rm(k)}`,
+  files: { emptyFile: 'Choose a file or paste your notes first.', brokenFile: 'This file is damaged or incomplete. Nothing was changed.', newerFile: 'This backup is from a newer version. Update the app first.', notBackup: 'This is not a DuitKu backup.', notNotes: 'No line like "Bulan 10" found. Give each month a heading with its number, 1 to 12.' } as Record<FileError, string>,
+  backupTitle: 'Save a backup', backupWhat: 'One file with all your records. Keep it in Google Drive or send it to yourself.', backupOpen: 'The file is not locked. Anyone who opens it can read your records.', saveFile: 'Save file', copyText: 'Copy as text', fileSent: 'File sent to your phone. Check the Downloads folder.', copied: 'Copied. Paste it in Notes or email, and save.', noCopy: 'Copying does not work in this browser.', newPhone: 'New phone? Open the app, tap "I have old data", and choose this file.',
+  // Month page
+  back: 'Back', carried: 'Carried from last month', moneyIn: 'Money in', lent: 'Lent out', balance: 'Balance', spent: 'Spent', nothing: 'Nothing yet.', notRecorded: 'Not recorded', billsPaid: 'Bills paid', otherMonths: 'Other months', endBal: 'end balance', inOut: (i: number, o: number) => `In ${rm(i)}, out ${rm(o)}`, edit: 'Edit',
+  editTitle: 'Edit record', amount: 'Amount (RM)', nameOpt: 'Name, if you like', date: 'Date', remove1: 'Delete', updated: 'Updated', removed: (a: number) => `${rm(a)} deleted`, badEdit: 'The amount is not clear. Write it like 12.50 or 1,200.', badEditDate: 'Pick a date up to today.',
+  problem: (p: Problem): string => ({
+    unclear: `"${p.v}" is not clear. Write it like 12.50 or 1,200.`, noNumber: `No number in "${p.v}". Example: 13.5 or lunch 12.`, zero: 'The amount must be more than 0.', empty: 'Type a number first. Example: 13.5',
+    outside: `"${p.v}" is outside any month, skipped.`, skipped: `"${p.v}" is not clear, skipped.`, mismatch: `You wrote = ${p.v}, but it adds up to ${p.w}.`, spread: 'Notes have no dates, so spending is spread over each month.' })[p.k],
 };
 
+const H = (n: number) => `${n} hari`;
 const bm: typeof en = {
-  loading: 'Sedang buka…',
-  tabs: { home: 'Utama', tx: 'Rekod', accounts: 'Akaun', more: 'Tetapan' },
-  types: { income: 'Duit masuk', expense: 'Belanja', savings_in: 'Masuk simpanan', savings_out: 'Keluar simpanan', transfer: 'Pindah akaun' },
-  prevMonth: 'Bulan sebelum', nextMonth: 'Bulan seterusnya',
-  available: 'Baki boleh guna', totalSavings: 'Jumlah simpanan', savedMonth: 'Disimpan bulan ini', withdrawnMonth: 'Simpanan dikeluarkan bulan ini',
-  income: (month) => `Duit masuk ${month}`, expenses: (month) => `Belanja ${month}`,
-  recent: 'Rekod terkini', noTx: 'Belum ada rekod. Tambah yang pertama di Rekod.',
-  addTx: 'Tambah rekod', editTx: 'Ubah rekod', needAccount: 'Buat akaun dulu (di Akaun) sebelum tambah rekod.',
-  amount: 'Jumlah (RM)', date: 'Tarikh', type: 'Jenis', category: 'Kategori', account: 'Akaun', toAccount: 'Ke akaun', choose: '— pilih —', savingsTag: 'simpanan',
-  note: 'Nota (tak wajib)', noteHint: 'contoh: lunch',
-  save: 'Simpan', add: 'Tambah', cancel: 'Batal', edit: 'Ubah', del: 'Padam', rename: 'Tukar nama',
-  history: (month) => `Sejarah — ${month}`, allCats: 'Semua kategori', allAccounts: 'Semua akaun', noTxMonth: 'Tiada rekod bulan ini.',
-  accounts: 'Akaun', noAccounts: 'Belum ada akaun. Tambah di bawah, contohnya Tunai atau RHB.', setBalance: 'Betulkan baki',
-  loose: 'Masuk simpanan', looseHint: '(tiada nama akaun)', newAccount: 'Nama akaun baru', balanceNow: 'Baki sekarang', balanceNowLabel: 'Baki sekarang (RM)',
-  categories: 'Kategori', newCat: 'Kategori baru', renameItem: (n) => `Tukar nama ${n}`, deleteItem: (n) => `Padam ${n}`,
-  language: 'Bahasa', backup: 'Backup dan data', exportBtn: 'Simpan backup (JSON)', importBtn: 'Pulihkan backup', wipeBtn: 'Padam semua data…',
-  backupInfo: 'Backup ialah fail JSON biasa yang kau simpan sendiri. Memulihkan backup akan ganti semua data sekarang, selepas kau sahkan. App berfungsi tanpa internet, dan data hanya ada dalam telefon ini.',
-  deleted: '(dah dipadam)',
-  txUpdated: 'Rekod dikemas kini.', txAdded: 'Rekod ditambah.', txDeleted: 'Rekod dipadam.', restored: 'Backup dah dipulihkan.',
-  errLoad: 'Data tersimpan tak dapat dibuka.', errSave: 'Tak dapat simpan. Storan mungkin tiada.', errBalance: 'Taip baki macam 722.50 atau 1,200.',
-  errFile: 'Fail backup tak sah. Tiada apa diubah.', errRestore: 'Tak dapat pulihkan. Data sekarang tak berubah.',
-  errAmount: 'Taip jumlah lebih dari 0, macam 12.50 atau 1,200.', errDate: 'Tarikh tak sah.', errCategory: 'Pilih kategori.', errAccount: 'Pilih akaun.', errToAccount: 'Pilih akaun tujuan yang lain.',
-  askDeleteTx: 'Padam rekod ini?', askRenameAccount: 'Tukar nama akaun', askRenameCat: 'Tukar nama kategori',
-  askBalance: (n) => `Baki sebenar ${n} sekarang (RM)`,
-  askDeleteUsed: (n) => `"${n}" ada rekod. Padam juga? Sejarahnya kekal, tapi tak dikira dalam baki.`,
-  askDeleteAccount: (n) => `Padam akaun "${n}"?`, askDeleteCat: (n) => `Padam kategori "${n}"?`,
-  catUsed: 'Kategori ini ada rekod, jadi tak boleh dipadam. Tukar namanya, atau ubah kategori rekod itu dulu.',
-  askImport: (at) => `Ganti semua data dengan backup dari ${at}? Ini tak boleh diundur.`,
-  askWipe: 'Padam SEMUA data? Ini tak boleh diundur. Simpan backup dulu.', askWipe2: 'Betul nak padam semuanya?',
+  loading: 'Sedang buka…', errLoad: 'Data tersimpan tak dapat dibuka. Tutup app dan buka semula.', errSave: 'Tak tersimpan. Storan telefon mungkin penuh.',
+  src: srcBm, srcSeg: 'Tiada tetap',
+  left: (s, n) => (n === 1 ? 'Hari terakhir' : s ? `${srcBm[s]} ${n} hari lagi` : `Tahan ${n} hari lagi`), leftDue: (s) => (s ? `Hari ${srcBm[s].toLowerCase()}` : 'Tempoh tamat'), changePlan: 'Tukar sumber duit dan tempoh',
+  canSpend: 'Boleh belanja hari ini', willBe: 'Hari ini akan jadi', over: 'Terlebih untuk hari ini', estimate: 'Anggaran sahaja untuk hari ini',
+  short: (a) => `Kurang ${rm(a)}. Simpanan atau duit bil dah terusik`, stale: (n) => `Dah ${n} hari tiada rekod. Semak baki?`,
+  lastDay: (s) => (s ? `Lepas ni ${srcBm[s].toLowerCase()} masuk` : 'Hari terakhir tempoh ni'), rose: (a) => `Naik ${rm(a)}. Baki semalam ikut masuk`,
+  okTomorrow: (a) => `Tak apa. Esok jadi ${rm(a)}`, tomorrow: (a) => `Esok ${rm(a)}, kalau berhenti di sini`,
+  payCard: (s) => (s ? `${srcBm[s]} dah masuk?` : 'Tempoh ni dah tamat'), payCardSub: (s) => (s ? 'Tap untuk mula pusingan baru' : 'Tap untuk tetapkan duit kena tahan berapa lama'),
+  overCard: (a) => `Terlebih ${rm(a)}`, shortCard: (a) => `Kurang ${rm(a)}`, chooseWay: 'Pilih cara tutup',
+  usual: 'Beli yang biasa? Satu tap', change: 'Ubah', changeUsual: 'Ubah butang belanja biasa', noName: 'Tanpa nama', noUsual: 'Belanja yang kerap akan muncul di sini. Atau tap Ubah untuk tetapkan sendiri.',
+  thisVsLast: 'Bulan ni dan bulan lepas', spendMonth: 'Belanja bulan ni', ahead: (a) => `${rm(Math.abs(a))} ${a >= 0 ? 'lebih jimat' : 'lebih banyak'} dari bulan lepas`,
+  day: (n) => `Hari ${n}`, versus: (a, b) => `${a} lawan ${b}`, lastMonth: 'Bulan lepas', thisMonth: 'Bulan ni', graph: (a, b) => `Belanja terkumpul. Bulan ini ${a}${b ? `, bulan lepas ${b} pada hari yang sama` : ''}.`,
+  storyReady: 'Cerita minggu dah siap', open: 'Tap untuk buka', thisWeek: 'Minggu ni', storyOn: 'Cerita siap hari Ahad',
+  realBalance: 'Baki sebenar', checkedToday: 'Disemak hari ini', checkedAgo: (n) => `Disemak ${n} hari lepas`, savings: 'Simpanan', savingsSub: 'Diasingkan. Tap untuk ubah', lasts: 'Semua duit tahan', lastsSub: 'Termasuk simpanan, ikut kadar sekarang', days: H,
+  bills: 'Bil dan hutang', add: 'Tambah', noBills: 'Sewa, kereta, PTPTN, cukai jalan. Diasingkan dulu supaya jatah harian tak menipu.', bill: 'Bil', aside: 'dah diasingkan', dueOn: (d) => `bayar ${d}`, lateSince: (d) => `tertunggak sejak ${d}`, pay: 'Bayar', billPaid: (n) => `${n} dibayar`,
+  borrowed: (n) => `${n} pinjam`, paidBack: 'Dah bayar?', loanDone: 'Pinjaman dah dibayar',
+  data: 'Data dan tetapan', backup: 'Backup', noBackup: 'Belum pernah dibuat', backupToday: 'Dibuat hari ini', backupAgo: (n) => `${n} hari lepas`, makeBackup: 'Buat backup', bring: 'Bawa masuk data', bringSub: 'Notes, DuitKu lama, atau backup', choose: 'Pilih', language: 'Bahasa',
+  oldData: 'Data app versi pertama', oldDataSub: 'Masih disimpan macam asal', download: 'Muat turun', madeBy: 'Dibuat oleh', check: 'Semak baki', spend: 'Belanja',
+  modes: { out: 'Belanja', in: 'Masuk', loan: 'Pinjam' }, close: 'Tutup', skip: 'Langkau', next: 'Seterusnya', save: 'Simpan', del: 'Padam satu', input: 'Angka atau perkataan', notYet: 'Belum',
+  ask: { bal: 'Baki sekarang berapa?', start: '1/4 Baki sekarang?', keep: '3/4 Asingkan simpanan?', pay: (s) => `${s ? srcBm[s] : 'Duit'} masuk berapa?`, save: 'Nak simpan berapa dulu?' }, balRight: '1/4 Baki ni betul?', beforeStory: 'Sebelum cerita: baki sekarang?',
+  ph: { out: '13.5 atau 8+3.5', in: 'hadiah 50', loan: 'adik 50', bal: '1172.40 atau 800+45+60', start: '1172.40 atau 800+45+60', keep: '100', pay: '750', save: '100' },
+  tip: { out: 'Tengok nombor atas berubah masa kau taip.', in: '', loan: 'Nama dan jumlah. Masuk semula bila dia bayar.', bal: 'Yang terlupa, app kira sendiri.', start: 'Bank, e-wallet dan tunai. Campur semua.', keep: 'Duit yang kau tak nak terusik. Boleh ubah nanti.', pay: 'Baki yang tinggal ikut masuk.', save: 'Diasingkan dulu, baru dikira jatah harian.' },
+  exact: 'Tepat dengan kiraan', unrecorded: (a) => `${rm(a)} tak dicatat`, extra: (a) => `${rm(a)} lebih dari kiraan`, perDay: (a, n) => `${rm(a)} sehari untuk ${n} hari`, items: (n, a) => `${n} item = ${rm(a)}`,
+  yes: (a) => `Ya, ${rm(a)}`, keepAs: (a) => `Kekalkan ${rm(a)}`, none: 'Tiada lagi', noSave: 'Tak simpan', sameAs: (a) => `Macam sebelum ni: ${rm(a)}`,
+  badAmount: 'Taip jumlah macam 722.50 atau 800+45+60.', badKeep: (a) => `Baki kau ${rm(a)}. Simpanan tak boleh lebih dari tu.`, tooMuch: 'Terlalu banyak. Tak tinggal apa untuk belanja.', saved: { out: (a) => `${rm(a)} belanja disimpan`, in: (a) => `${rm(a)} masuk disimpan`, loan: (a) => `${rm(a)} pinjaman disimpan` }, foundIn: 'Masuk tak dicatat',
+  balanceRight: 'Baki betul', okay: 'Okay', exactly: 'Tepat dengan kiraan.', moreThan: (a) => `Ada ${rm(a)} lebih dari yang dikira.`, spreadOver: (a, n) => `${rm(a)} tak dicatat, ${n > 1 ? `disebar atas ${n} hari` : 'masuk hari ini'}. Tak payah ingat balik.`, todayYouCan: 'Hari ini kau boleh belanja',
+  weekSpent: (past) => `Minggu ${past ? 'lepas' : 'ni'} kau belanja`, firstWeek: 'Ini minggu pertama, jadi belum ada banding.', sameWeek: 'Sama macam minggu sebelumnya.', weekDiff: (a) => `${rm(Math.abs(a))} ${a > 0 ? 'kurang' : 'lebih'} dari minggu sebelumnya.`, topDay: 'Hari paling mahal', withLost: (a) => `Termasuk ${rm(a)} tak dicatat, disebar rata.`, noSpend: 'Tiada belanja langsung.', newWeek: 'Mula minggu baru', nextWeek: (past) => `Mulai ${past ? 'hari ini' : 'esok'} kau ada`, perDayMore: (n) => `sehari, untuk ${n} hari lagi.`,
+  roundOn: 'Pusingan baru bermula.', roundFor: (n, a) => `sehari, untuk ${n} hari. ${a ? `${rm(a)} dah selamat dalam simpanan.` : 'Simpanan lama tak disentuh.'}`, keepCopy: 'Simpan salinan rekod kau?', keepCopyWhy: 'Satu fail. Kalau telefon hilang, rekod kau tak ikut hilang.', later: 'Nanti',
+  hello: 'Hari ini boleh belanja berapa?', helloSub: 'Jawab empat soalan, app kira. Baki sahaja wajib. Data kekal dalam telefon ni, tiada akaun.', begin: 'Mula', haveData: 'Aku ada data lama',
+  moved: 'DuitKu baru, rekod sama', movedSub: (n, b, k) => `${n} rekod dah sedia. Baki ${rm(b)}, termasuk simpanan ${rm(k)}. Data asal kau masih disimpan.`, useOld: 'Guna rekod aku', startEmpty: 'Mula kosong',
+  ready: 'Siap. Hari ini kau boleh belanja', readySub: 'Belanja kurang, esok naik. Lebih pun tak apa, app tolong kira semula.', readyZero: 'Belum ada duit untuk dibahagi. Bila dapat, masukkan, dan jatah terus muncul.', shortBy: (a) => `Kurang ${rm(a)}`, shortWhy: 'Simpanan dan bil lebih besar dari baki. Kau boleh ubah mana-mana satu bila-bila masa.', toDash: 'Buka dashboard',
+  cancel: 'Batal', planTitle: 'Duit aku sekarang', planStep: '2/4 Duit masuk dari mana?', nextWhen: (s) => `${s ? srcBm[s] : 'Duit'} seterusnya masuk bila?`, lastHow: 'Duit ni kena tahan berapa hari?', savingsRM: 'Simpanan diasingkan (RM)',
+  formula: (b, k, o) => `Baki ${rm(b)} − simpanan ${rm(k)} − bil ${rm(o)}`, formula2: (n) => `÷ ${n} hari = `, aDay: (a) => `${rm(a)} sehari`, badDate: 'Pilih tarikh dari esok sampai setahun akan datang.', badDays: 'Hari mesti antara 1 dan 365.', badSavings: 'Taip simpanan macam 600.00.', planSaved: 'Rancangan dikemas kini', gotPaid: (s) => `${s ? srcBm[s] : 'Duit'} dah masuk`,
+  chipsTitle: 'Belanja biasa', chipsNote: 'Sampai enam butang. Rekod lama tak berubah.', addChip: '+ Tambah butang', auto: 'Ikut yang kerap', chipsSaved: 'Butang dikemas kini', name: 'Nama', price: 'Harga (RM)', remove: (n) => `Buang ${n || 'baris ini'}`, badPrice: (n) => `Harga ${n} tak jelas. Tulis macam 6.20.`,
+  billsTitle: 'Bil dan hutang', billsStep: '4/4 Ada bil tetap?', billsNote: 'Bil yang perlu dibayar sebelum duit seterusnya diasingkan dari jatah harian.', addBill: '+ Tambah bil', nextDue: 'Bayar seterusnya', repeat: 'Ulang', every: { 1: 'Setiap bulan', 12: 'Setiap tahun', 0: 'Sekali' }, badDue: (n) => `Pilih tarikh bayar untuk ${n}.`, billsSaved: 'Bil dikemas kini',
+  overTitle: (a) => `Terlebih ${rm(a)}. Nak tutup macam mana?`, shortTitle: (a) => `Kurang ${rm(a)}. Nak tutup macam mana?`, ways: { spread: (s) => `Sebar sampai ${s ? srcBm[s].toLowerCase() : 'tempoh ni tamat'}`, tomorrow: 'Tutup esok sahaja', savings: 'Ambil dari simpanan' },
+  afterSpread: (a) => (a === null ? 'Jatah pusingan depan kurang sikit' : `${rm(a)} sehari, mulai esok`), afterTomorrow: (a, b) => `Esok ${rm(a)}, lepas tu balik ${rm(b)}`, afterSavings: (k, a) => `Simpanan jadi ${rm(k)}${a === null ? '' : `, esok ${rm(a)}`}`,
+  overWhy: 'Duit akan habis sebelum duit seterusnya masuk. Kalau simpanan tak cukup, semak bil dan tarikh.', editPlan: 'Ubah rancangan', undoSpend: 'Batal belanja ni', covered: { spread: 'Disebar', tomorrow: 'Esok yang tutup', savings: 'Diambil dari simpanan' }, spendCancelled: 'Belanja dibatalkan', undone: 'Dibatalkan', undo: 'Undo',
+  bringTitle: 'Bawa data masuk', bringFile: 'Fail backup (DuitKu lama atau baru)', bringNotes: 'Atau tampal notes kau', bringWarn: 'Ini ganti semua data sekarang. Buat backup dulu kalau nak simpan.', useThis: 'Guna data ni', badFile: 'Fail ni tak boleh dibaca.', allBack: 'Semua dah balik',
+  got: { notes: (n) => `${n} bulan dari notes`, old: (n) => `DuitKu lama: ${n} rekod`, backup: (n) => `Backup DuitKu: ${n} rekod` }, gotBal: (b, k) => `Baki ${rm(b)}, simpanan ${rm(k)}`,
+  files: { emptyFile: 'Pilih fail atau tampal notes dulu.', brokenFile: 'Fail ni rosak atau tak lengkap. Tiada apa diubah.', newerFile: 'Backup ni dari versi yang lebih baru. Kemas kini app dulu.', notBackup: 'Fail ni bukan backup DuitKu.', notNotes: 'Tak jumpa baris macam "Bulan 10". Beri setiap bulan tajuk dengan nombornya, 1 hingga 12.' },
+  backupTitle: 'Simpan backup', backupWhat: 'Satu fail dengan semua rekod kau. Simpan di Google Drive atau hantar pada diri sendiri.', backupOpen: 'Fail ni tak dikunci. Sesiapa yang buka boleh baca rekod kau.', saveFile: 'Simpan fail', copyText: 'Salin sebagai teks', fileSent: 'Fail dihantar ke telefon. Semak folder Downloads.', copied: 'Disalin. Tampal di Notes atau email, dan simpan.', noCopy: 'Tak dapat salin dalam browser ni.', newPhone: 'Telefon baru? Buka app, tap "Aku ada data lama", dan pilih fail ni.',
+  back: 'Balik', carried: 'Bawa dari bulan lepas', moneyIn: 'Duit masuk', lent: 'Dipinjam orang', balance: 'Baki', spent: 'Belanja', nothing: 'Belum ada.', notRecorded: 'Tak dicatat', billsPaid: 'Bil dibayar', otherMonths: 'Bulan lain', endBal: 'baki akhir', inOut: (i, o) => `Masuk ${rm(i)}, keluar ${rm(o)}`, edit: 'Ubah',
+  editTitle: 'Ubah rekod', amount: 'Jumlah (RM)', nameOpt: 'Nama, kalau nak', date: 'Tarikh', remove1: 'Padam', updated: 'Dikemas kini', removed: (a) => `${rm(a)} dipadam`, badEdit: 'Jumlah tak jelas. Tulis macam 12.50 atau 1,200.', badEditDate: 'Pilih tarikh sampai hari ini.',
+  problem: (p) => ({
+    unclear: `"${p.v}" tak jelas. Tulis macam 12.50 atau 1,200.`, noNumber: `Tak jumpa angka dalam "${p.v}". Contoh: 13.5 atau makan 12.`, zero: 'Angka kena lebih dari 0.', empty: 'Taip angka dulu. Contoh: 13.5',
+    outside: `"${p.v}" di luar mana-mana bulan, dilangkau.`, skipped: `"${p.v}" tak jelas, dilangkau.`, mismatch: `Kau tulis = ${p.v}, tapi jumlahnya ${p.w}.`, spread: 'Notes tiada tarikh, jadi belanja disebar rata dalam setiap bulan.' })[p.k],
 };
 
 export type Text = typeof en;
 export type Lang = 'bm' | 'en';
 export const TEXT: Record<Lang, Text> = { bm, en };
-export const LOCALE: Record<Lang, string> = { bm: 'ms-MY', en: 'en-MY' };
 
-// Starter categories are stored in English; only what the screen shows changes.
+const fmt = (lang: Lang, o: Intl.DateTimeFormatOptions) => (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(lang === 'bm' ? 'ms-MY' : 'en-MY', { ...o, timeZone: 'UTC' });
+export const dates = (lang: Lang) => ({
+  short: fmt(lang, { day: 'numeric', month: 'short' }), weekday: fmt(lang, { weekday: 'long' }), tiny: fmt(lang, { weekday: 'short' }), day: fmt(lang, { weekday: 'short', day: 'numeric' }),
+  month: (m: string) => fmt(lang, { month: 'long', year: 'numeric' })(m + '-01'),
+});
+
+// The first app's starter categories were stored in English; only what the screen shows changes
 const CATS_BM = new Map(Object.entries({ Allowance: 'Elaun', Food: 'Makan', Petrol: 'Minyak', Toll: 'Tol', Shopping: 'Beli-belah', Family: 'Keluarga', Savings: 'Simpanan', Other: 'Lain-lain' }));
 export const catName = (c: string, lang: Lang): string => (lang === 'bm' ? CATS_BM.get(c) ?? c : c);
 

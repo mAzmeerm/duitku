@@ -290,6 +290,11 @@
   resolved "https://registry.npmmirror.com/@esbuild/win32-x64/-/win32-x64-0.25.12.tgz#9bdad8176be7811ad148d1f8772359041f46c6c5"
   integrity sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA==
 
+"@fontsource-variable/lexend@^6.0.0":
+  version "6.0.0"
+  resolved "https://registry.npmmirror.com/@fontsource-variable/lexend/-/lexend-6.0.0.tgz#d622fbcced44faf1bbab7ec8454ad8465cbcb9f2"
+  integrity sha512-MBgHNQDWLjabm1eq+V9er+q6hcudJGsXUVOHcnxsThsp/QlubNCQTy/laUfI2OFV3xFFD9zlonEEEBLFqNCLBA==
+
 "@jridgewell/gen-mapping@^0.3.12", "@jridgewell/gen-mapping@^0.3.5":
   version "0.3.13"
   resolved "https://registry.npmmirror.com/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz#6342a19f44347518c93e43b1ac69deb3c4656a1f"

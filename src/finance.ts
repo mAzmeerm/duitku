@@ -1,6 +1,6 @@
 import type { Account, Backup, Tx } from './types';
 
-// Single source of truth for all money math. Everything in sen (integers).
+// Money maths and checks for data from version 1 of the app. Everything in sen (integers).
 export interface Balances {
   avail: number; // available balance across non-savings accounts
   savings: number; // total in savings accounts, plus loose
@@ -34,26 +34,6 @@ export function balances(accounts: Account[], txs: Tx[]): Balances {
     if (a.savings) savings += b; else avail += b;
   }
   return { avail, savings, loose, byAccount };
-}
-
-export interface MonthSummary {
-  income: number;
-  expenses: number;
-  savingsIn: number;
-  savingsOut: number;
-}
-
-// Transfers excluded by design: they move money between accounts, never income/expense.
-export function monthSummary(txs: Tx[], month: string): MonthSummary {
-  let income = 0, expenses = 0, savingsIn = 0, savingsOut = 0;
-  for (const t of txs) {
-    if (!t.date.startsWith(month)) continue;
-    if (t.type === 'income') income += t.amount;
-    else if (t.type === 'expense') expenses += t.amount;
-    else if (t.type === 'savings_in') savingsIn += t.amount;
-    else if (t.type === 'savings_out') savingsOut += t.amount;
-  }
-  return { income, expenses, savingsIn, savingsOut };
 }
 
 export type TxError = 'errAmount' | 'errDate' | 'errCategory' | 'errAccount' | 'errToAccount';
