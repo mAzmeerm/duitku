@@ -13,7 +13,7 @@ export interface Item { a: number; l?: string }
 export type Source = 'salary' | 'allowance' | null;
 export interface State {
   start: string; open: number; tx: Entry[]; loans: Loan[]; bills: Bill[];
-  keep: number; // savings, set aside inside the balance
+  keep: number; // what the savings bank holds; the balance counts both banks
   src: Source; next: string; payday: number; span: number; // next: day the next money lands, or the period ends
   checked: string; told: string | null; // told: Monday of the last week story opened
   mine?: Item[]; hold?: { date: string; a: number } | null; cover?: { date: string; a: number } | null;
@@ -42,6 +42,10 @@ export const blank = (a: number, t: string): State =>
 
 export const balance = (s: State): number =>
   s.open + s.tx.reduce((t, x) => t + (x.k === 'in' ? x.a : -x.a), 0) - sum(s.loans.filter((l) => !l.paid));
+
+// What the spending bank holds, and the savings bank set to what it really holds
+export const pocket = (s: State): number => balance(s) - s.keep;
+export const setKeep = (s: State, a: number): State => ({ ...s, keep: a, open: s.open + a - s.keep });
 
 // Spending per day from `from`, n days, in one pass over the records
 export const daily = (s: State, from: string, n: number): number[] => {
@@ -127,6 +131,19 @@ export const settle = (s: State, real: number, t: string, label: string): { s: S
   const d = balance(s) - real, g = quiet(s, t), n = Math.min(31, Math.max(1, g >= 3 ? g : between(s.checked, t)));
   const line: Entry[] = d > 0 ? [{ id: id(), date: t, a: d, k: 'lost', n }] : d < 0 ? [{ id: id(), date: t, a: -d, k: 'in', l: label }] : [];
   return { s: { ...s, checked: t, tx: [...s.tx, ...line] }, d, n };
+};
+
+export type Why = 'spent' | 'moved' | 'wrong';
+// The spending bank holds `real`. Only 'spent' is spending: the money may have changed banks, or an earlier figure was wrong
+export const check = (s: State, real: number, why: Why, t: string, label: string): State => {
+  const d = pocket(s) - real;
+  if (why === 'spent') return settle(s, real + s.keep, t, label).s;
+  return why === 'moved' ? { ...s, keep: s.keep + d, checked: t } : { ...s, open: s.open - d, checked: t };
+};
+// The same choice afterwards, for a difference already booked as spending or income. Neither bank's real balance moves
+export const recount = (s: State, x: Entry, why: 'moved' | 'wrong'): State => {
+  const d = x.k === 'in' ? -x.a : x.a, tx = s.tx.filter((y) => y.id !== x.id);
+  return why === 'moved' ? { ...s, tx, keep: s.keep + d } : { ...s, tx, open: s.open - d };
 };
 
 export const payBill = (s: State, b: Bill, t: string): State => ({

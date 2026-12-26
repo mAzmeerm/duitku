@@ -7,7 +7,7 @@ import type { Item, State } from './flow';
 import { catName, dates, loadLang, saveLang, TEXT } from './i18n';
 import type { Lang } from './i18n';
 import { parseBalance, parseEntry } from './parse';
-import { BackupSheet, BillsSheet, BringSheet, ChipsSheet, download, EditSheet, MonthPage, OverSheet, PlanSheet } from './sheets';
+import { BackupSheet, BillsSheet, BringSheet, ChipsSheet, download, EditSheet, MonthPage, MoveSheet, OverSheet, PlanSheet, WhySheet } from './sheets';
 import type { Backup } from './types';
 import { rm, todayStr } from './types';
 import { Amount, Bars, BigNumber, Icon, NEXT, NOTE, Note, Pad, Pile, plain, Story, tone, Trend } from './ui';
@@ -15,7 +15,7 @@ import type { Mode, Slide } from './ui';
 
 // step: one of the four first-time questions, which lead on to the next one
 type PadUi = { t: 'pad'; mode: Mode; step?: boolean; title?: string; chips?: [number, string][]; income?: number; story?: string };
-type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | { t: 'month'; m: string } | { t: 'edit'; m: string; id: string } | { t: 'slides'; slides: Slide[] };
+type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' | 'move' } | { t: 'why'; real: number; story?: string } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | { t: 'month'; m: string } | { t: 'edit'; m: string; id: string } | { t: 'slides'; slides: Slide[] };
 
 const add = (s: State, items: Item[], mode: Mode, t: string): State => mode === 'loan'
   ? { ...s, loans: [...s.loans, ...items.map((x) => ({ id: F.id(), date: t, ...x }))] }
@@ -81,13 +81,13 @@ export default function App() {
     if (!s) return null;
     if (p.mode === 'out' || p.mode === 'in' || p.mode === 'loan') { const r = parseEntry(text); return r.err ? null : add(s, r.items, p.mode, t); }
     if (a === null) return null;
-    if (p.mode === 'bal') return F.settle(s, a, t, L.foundIn).s;
-    if (p.mode === 'keep') return { ...s, keep: a };
+    if (p.mode === 'bal') return F.check(s, a, 'wrong', t, '');
+    if (p.mode === 'keep') return F.setKeep(s, a);
     return p.mode === 'pay' ? F.payIn(s, a, 0, t, pay(s)) : F.payIn(s, p.income ?? 0, a, t, pay(s));
   };
 
   /* First time: four questions, only the balance is required */
-  const askKeep = (x: State): Ui => ({ t: 'pad', mode: 'keep', step: true, title: L.ask.keep, chips: x.keep ? [[x.keep, L.keepAs(x.keep)]] : [[0, L.none], ...[10000, 50000].filter((a) => a <= F.balance(x)).map((a): [number, string] => [a, String(a / 100)])] });
+  const askKeep = (x: State): Ui => ({ t: 'pad', mode: 'keep', step: true, title: L.ask.keep, chips: x.keep ? [[x.keep, L.keepAs(x.keep)]] : [[0, L.none]] });
   const finish = (x: State) => {
     const d = F.dash(x, t);
     navigator.storage?.persist?.().catch(() => undefined); // ask the browser not to clear the records
@@ -97,7 +97,7 @@ export default function App() {
     change(r.state, '');
     if (r.kind === 'backup') { go(null); setToast({ text: L.allBack, undo: s ?? undefined }); } else checkMoved(r.state);
   };
-  const checkMoved = (x: State) => go({ t: 'pad', mode: 'bal', step: true, title: L.balRight, chips: [[Math.max(0, F.balance(x)), L.yes(F.balance(x))]] });
+  const checkMoved = (x: State) => go({ t: 'pad', mode: 'bal', step: true, title: L.balRight, chips: [[Math.max(0, F.pocket(x)), L.yes(Math.max(0, F.pocket(x)))]] });
 
   const askPay = () => {
     if (!s?.src) return go({ t: 'plan' });
@@ -114,6 +114,14 @@ export default function App() {
       { c: NOTE[100], b: L.newWeek, body: <>{ok && stamp}{!past && d.tomorrow === null ? <p>{L.lastDay(x.src)}.</p> : <><p>{L.nextWeek(past)}</p><Amount a={past ? d.allow : d.tomorrow!} /><p>{L.perDayMore(past ? d.left : d.left - 1)}</p></>}</> }] });
   };
 
+  const checked = (real: number, why: F.Why, story?: string) => {
+    if (!s) return;
+    const x = F.check(s, real, why, t, L.foundIn), d = F.pocket(s) - real, n = F.settle(s, real + s.keep, t, '').n;
+    change(x, '');
+    if (story) return tell(x, story, true);
+    const said = !d ? L.exactly : why === 'moved' ? L.didMove(x.keep) : why === 'wrong' ? L.didFix : d < 0 ? L.moreThan(-d) : L.spreadOver(d, n);
+    go({ t: 'slides', slides: [{ c: NOTE[100], b: L.okay, body: <>{stamp}<p>{said}</p><p>{L.todayYouCan}</p><Amount a={Math.max(0, F.dash(x, t).today)} /></> }] });
+  };
   const spend = (items: Item[]) => {
     if (!s) return;
     const next = add(s, items, 'out', t), now = F.dash(next, t).today;
@@ -134,18 +142,15 @@ export default function App() {
     if (a === null || !next) return L.badAmount;
     if (mode === 'start') { change(next, ''); return go({ t: 'plan', step: true }); }
     if (mode === 'keep') {
-      if (a > Math.max(0, F.balance(next)) && a > s!.keep) return L.badKeep(F.balance(next));
       change(next, '');
       return go({ t: 'bills', step: true });
     }
     if (mode === 'bal') {
-      const r = F.settle(s!, a, t, L.foundIn);
-      change(r.s, '');
-      if (p.step) return go({ t: 'plan', step: true });
-      if (p.story) return tell(r.s, p.story, true);
-      return go({ t: 'slides', slides: [{ c: NOTE[100], b: L.okay, body: <>{stamp}<p>{r.d === 0 ? L.exactly : r.d < 0 ? L.moreThan(-r.d) : L.spreadOver(r.d, r.n)}</p><p>{L.todayYouCan}</p><Amount a={Math.max(0, F.dash(r.s, t).today)} /></> }] });
+      // While setting up, a different figure is a correction, never spending
+      if (p.step) { change(next, ''); return go({ t: 'plan', step: true }); }
+      return a === F.pocket(s!) ? checked(a, 'wrong', p.story) : go({ t: 'why', real: a, story: p.story });
     }
-    if (mode === 'pay' && a) return go({ t: 'pad', mode: 'save', income: a, title: L.ask.save, chips: [[0, L.noSave], [5000, '50'], [10000, '100'], [20000, '200']] });
+    if (mode === 'pay' && a) return go({ t: 'pad', mode: 'save', income: a, title: L.ask.save, chips: [[0, L.noSave], ...(F.pocket(s!) > 0 ? [[F.pocket(s!), L.leftover(F.pocket(s!))] as [number, string]] : []), [5000, '50'], [10000, '100'], [20000, '200']] });
     const d = F.dash(next, t);
     if (mode === 'save' && a && d.raw < 0) return L.tooMuch;
     change(next, '');
@@ -157,7 +162,7 @@ export default function App() {
     const r = parseEntry(text), a = parseBalance(text), x = draft(text);
     if (!p || !x) return '';
     if (p.mode === 'out' || p.mode === 'in' || p.mode === 'loan') return !r.err && r.items.length > 1 ? L.items(r.items.length, F.sum(r.items)) : '';
-    if (p.mode === 'bal') { const d = F.balance(s!) - a!; return d === 0 ? L.exact : d > 0 ? L.unrecorded(d) : L.extra(-d); }
+    if (p.mode === 'bal') { const d = F.pocket(s!) - a!; return d === 0 ? L.exact : d > 0 ? L.unrecorded(d) : L.extra(-d); }
     const d = F.dash(x, t);
     return L.perDay(d.allow, d.left);
   };
@@ -202,8 +207,8 @@ export default function App() {
             <button className={ready ? 'wk ready' : 'wk'} onClick={() => (ready ? go({ t: 'pad', mode: 'bal', story: ready, title: L.beforeStory }) : tell(s, F.monday(t), false))}>
               <span><strong>{ready ? L.storyReady : <>{L.thisWeek}<br />{rm(w.total)}</>}</strong><span className="sub">{ready || s.told === w.mon ? L.open : L.storyOn}</span></span><Bars days={ready ? F.week(s, ready).days : w.days} />
             </button>
-            <div className="rw"><span>{L.realBalance}<span className="sub">{s.checked === t ? L.checkedToday : L.checkedAgo(F.between(s.checked, t))}</span></span><b>{rm(d.bal)}</b></div>
-            <button className="rw" onClick={() => go({ t: 'plan' })}><span>{L.savings}<span className="sub">{L.savingsSub}</span></span><b>{rm(s.keep)}</b></button>
+            <div className="rw"><span>{L.realBalance}<span className="sub">{s.checked === t ? L.checkedToday : L.checkedAgo(F.between(s.checked, t))}</span></span><b>{rm(d.bal - s.keep)}</b></div>
+            <button className="rw" onClick={() => go({ t: 'move' })}><span>{L.savings}<span className="sub">{L.savingsSub}</span></span><b>{rm(s.keep)}</b></button>
             {run !== null && <div className="rw"><span>{L.lasts}<span className="sub">{L.lastsSub}</span></span><b>{L.days(run)}</b></div>}
 
             <div className="uh gap"><h3>{L.bills}</h3><button onClick={() => go({ t: 'bills' })}>{s.bills.length ? L.change : L.add}</button></div>
@@ -228,7 +233,7 @@ export default function App() {
         <div className="top">{langs}</div>
         <div className="body">
           <div className="hand" aria-hidden="true"><div className="pile">{[20, 10, 1].map((n, i) => <Note key={n} n={n} r={(i - 1) * 13} />)}</div></div>
-          <h1 className="hello">{moved ? L.moved : L.hello}</h1><p>{moved ? L.movedSub(moved.tx.length, F.balance(moved), moved.keep) : L.helloSub}</p>
+          <h1 className="hello">{moved ? L.moved : L.hello}</h1><p>{moved ? L.movedSub(moved.tx.length, F.pocket(moved), moved.keep) : L.helloSub}</p>
         </div>
         {moved ? <><button onClick={() => adopt({ kind: 'old', state: moved })}>{L.useOld}</button><button className="alt" onClick={() => go({ t: 'pad', mode: 'start', step: true, title: L.ask.start })}>{L.startEmpty}</button></>
           : <><button onClick={() => go({ t: 'pad', mode: 'start', step: true, title: L.ask.start })}>{L.begin}</button><button className="alt" onClick={() => go({ t: 'bring' })}>{L.haveData}</button></>}
@@ -240,6 +245,8 @@ export default function App() {
       {common && ui?.t === 'plan' && <PlanSheet {...common} step={ui.step} onPaid={askPay} onClose={() => go(ui.step ? askKeep(common.s) : null)} onDone={(x, m) => { change(x, ui.step ? '' : m); go(ui.step ? askKeep(x) : null); if (!ui.step) setToast({ text: m, undo: common.s }); }} />}
       {common && ui?.t === 'bills' && <BillsSheet {...common} step={ui.step} onClose={() => (ui.step ? finish(common.s) : go(null))} onDone={(x, m) => { if (ui.step) { change(x, ''); finish(x); } else { go(null); change(x, m); } }} />}
       {common && ui?.t === 'chips' && <ChipsSheet {...common} chips={chips} onDone={(x, m) => { go(null); change(x, m); }} />}
+      {common && ui?.t === 'move' && <MoveSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} />}
+      {s && ui?.t === 'why' && <WhySheet s={s} d={F.pocket(s) - ui.real} L={L} onClose={dismiss} onPick={(w) => checked(ui.real, w, ui.story)} />}
       {common && ui?.t === 'over' && <OverSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} onPlan={() => go({ t: 'plan' })} onUndo={ui.undo && (() => { store(ui.undo!); setFx(null); go(null); setToast({ text: L.spendCancelled }); })} />}
       {ui?.t === 'bring' && <BringSheet t={t} L={L} D={D} replacing={!!s} cat={(c) => catName(c, lang)} onClose={dismiss} onRead={adopt} />}
       {common && ui?.t === 'backup' && <BackupSheet {...common} onSaved={store} />}

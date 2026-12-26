@@ -52,6 +52,17 @@ const g = f.trend(s, '2026-12-13'); eq(g.me.at(-1), 400); eq(g.prev.length, 30);
 eq(f.usual(S({ tx: [tx(T, 300), tx(T, 1350, 'out', { l: 'Lunch' }), tx(T, 1350)] }), T)[0].l, 'Lunch'); eq(f.runway(S(), T), null);
 eq(f.runway(S({ start: '2026-12-01', tx: [tx(T, 10000)] }), T), 90);
 
+// Two banks: 100 to spend, 1000 saved
+s = f.setKeep(S({ open: 10000 }), 100000); eq(f.pocket(s), 10000); eq(f.balance(s), 110000); eq(f.dash(s, T).allow, 500);
+// First typed 1111.91 by mistake, really 100: a wrong figure is not spending, whichever moment it is put right
+s = S({ open: 111191 }); r = f.check(s, 10000, 'wrong', T, ''); eq(f.pocket(r), 10000); eq(f.week(r, f.monday(T)).total, 0); eq(r.tx.length, 0);
+p = f.check(s, 10000, 'spent', T, ''); eq(f.week(p, f.monday(T)).total, 101191); eq(f.pocket(p), 10000);
+r = f.recount(p, p.tx[0], 'wrong'); eq(f.pocket(r), 10000); eq(f.week(r, f.monday(T)).total, 0); eq(r.keep, 0);
+r = f.recount(p, p.tx[0], 'moved'); eq(f.pocket(r), 10000); eq(r.keep, 101191); eq(f.balance(r), 111191);
+s = S({ open: 60000, keep: 50000 }); r = f.check(s, 4000, 'moved', T, ''); eq(r.keep, 56000); eq(f.pocket(r), 4000); eq(f.balance(r), 60000);
+r = f.check(s, 30000, 'moved', T, ''); eq(r.keep, 30000); eq(f.pocket(r), 30000);
+r = f.check(s, 30000, 'spent', T, 'x'); eq(r.tx[0].k, 'in'); eq(f.pocket(r), 30000); eq(f.pocket(f.recount(r, r.tx[0], 'wrong')), 30000);
+
 // Typing
 eq(parseEntry('7.5+3.5+10').items.length, 3); eq(parseEntry('makan 12').items[0].l, 'makan'); eq(parseEntry('1,200').items[0].a, 120000); eq(parseEntry('1,20').err.k, 'unclear'); eq(parseEntry('abc').err.k, 'noNumber');
 eq(parseBalance('800+45+60'), 90500); eq(parseBalance('0'), 0); eq(parseBalance('8a'), null);

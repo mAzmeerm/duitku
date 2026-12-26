@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import { readData, writeBackup } from './data';
 import type { Read } from './data';
-import { addMonths, balance, close, dash, id, isDate, month, months, plus, removeEntry, sum } from './flow';
-import type { Bill, Entry, Item, Loan, Source, State, Way } from './flow';
+import { addMonths, close, dash, id, isDate, month, months, plus, pocket, recount, removeEntry, setKeep, sum } from './flow';
+import type { Bill, Entry, Item, Loan, Source, State, Way, Why } from './flow';
+import { TEXT } from './i18n';
 import type { dates, Text } from './i18n';
 import { parseBalance } from './parse';
 import { toSen } from './types';
@@ -16,15 +17,14 @@ export const PlanSheet = ({ s, t, L, onClose, onDone, step, onPaid }: Common & {
   const d = dash(s, t);
   const [src, setSrc] = useState<Source>(step ? 'salary' : s.src);
   const [date, setDate] = useState(s.src && s.next > t ? s.next : addMonths(t, 1));
-  const [days, setDays] = useState(String(s.next > t ? d.left : s.span)), [keep, setKeep] = useState(two(s.keep));
-  const n = /^\d+$/.test(days.trim()) ? +days : 0, k = parseBalance(keep);
+  const [days, setDays] = useState(String(s.next > t ? d.left : s.span));
+  const n = /^\d+$/.test(days.trim()) ? +days : 0;
   const okDate = isDate(date) && date > t && date <= plus(t, 366), okDays = n >= 1 && n <= 365;
-  const next: State | null = k === null || !(src ? okDate : okDays) ? null
-    : { ...s, src, keep: k, hold: null, ...(src ? { next: date, payday: +date.slice(8) } : { next: plus(t, n), span: n }) };
+  const next: State | null = !(src ? okDate : okDays) ? null
+    : { ...s, src, hold: null, ...(src ? { next: date, payday: +date.slice(8) } : { next: plus(t, n), span: n }) };
   const x = next && dash(next, t);
   const save = () => {
-    if (!next) return k === null ? L.badSavings : src ? L.badDate : L.badDays;
-    if (next.keep > s.keep && next.keep > Math.max(0, balance(s))) return L.badKeep(balance(s));
+    if (!next) return src ? L.badDate : L.badDays;
     onDone(next, L.planSaved);
   };
   return (
@@ -32,9 +32,32 @@ export const PlanSheet = ({ s, t, L, onClose, onDone, step, onPaid }: Common & {
       <div className="seg" role="group">{(['salary', 'allowance', null] as Source[]).map((v) => <button type="button" key={v ?? 'none'} aria-pressed={src === v} onClick={() => setSrc(v)}>{v ? L.src[v] : L.srcSeg}</button>)}</div>
       {src ? <label>{L.nextWhen(src)}<input type="date" value={date} min={plus(t, 1)} max={plus(t, 366)} onChange={(e) => setDate(e.target.value)} /></label>
         : <label>{L.lastHow}<input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>}
-      {!step && <label>{L.savingsRM}<input inputMode="decimal" value={keep} onChange={(e) => setKeep(e.target.value)} /></label>}
-      <p className="sums" aria-live="polite">{x && next && <>{L.formula(x.bal, next.keep, x.bills)}<br />{L.formula2(x.left)}<b>{L.aDay(x.allow)}</b></>}</p>
+      <p className="sums" aria-live="polite">{x && next && <>{L.formula(pocket(next), x.bills)}<br />{L.formula2(x.left)}<b>{L.aDay(x.allow)}</b></>}</p>
       {!step && s.src && src === s.src && <button type="button" className="quiet" onClick={onPaid}>{L.gotPaid(src)}</button>}
+    </Sheet>
+  );
+};
+
+export const MoveSheet = ({ s, L, onClose, onDone }: Common) => {
+  const [how, setHow] = useState<'to' | 'from' | 'set'>('to'), [v, setV] = useState('');
+  const a = v.trim() ? parseBalance(v) : null, room = how === 'to' ? Math.max(0, pocket(s)) : s.keep;
+  const next = a === null || (how !== 'set' && (!a || a > room)) ? null : how === 'set' ? setKeep(s, a) : { ...s, keep: s.keep + (how === 'to' ? a : -a) };
+  return (
+    <Sheet title={L.moveTitle} L={L} onClose={onClose} onSave={() => { if (!next) return a ? L.badMove(room) : L.badAmount; onDone(next, L.moved1); }}>
+      <div className="seg" role="group">{(['to', 'from', 'set'] as const).map((x) => <button type="button" key={x} aria-pressed={how === x} onClick={() => setHow(x)}>{L.moves[x]}</button>)}</div>
+      <p className="small">{L.moveSub[how]}</p>
+      <label>{L.amount}<input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></label>
+      <p className="sums" aria-live="polite">{L.holds(pocket(next ?? s), (next ?? s).keep)}</p>
+    </Sheet>
+  );
+};
+
+// d: calculated minus real. The app asks, because a missing amount is not always spending
+export const WhySheet = ({ s, d, L, onClose, onPick }: { s: State; d: number; L: Text; onClose: () => void; onPick: (why: Why) => void }) => {
+  const side = d > 0 ? 'less' : 'more';
+  return (
+    <Sheet title={d > 0 ? L.whyLess(d) : L.whyMore(-d)} L={L} onClose={onClose}>
+      {(['spent', 'moved', 'wrong'] as Why[]).filter((w) => w !== 'moved' || s.keep + d >= 0).map((w) => <button type="button" className="way" key={w} onClick={() => onPick(w)}><strong>{L.why[side][w]}</strong><span className="sub">{L.whySub[side][w]}</span></button>)}
     </Sheet>
   );
 };
@@ -139,7 +162,7 @@ export const BringSheet = ({ t, L, replacing, cat, D, onClose, onRead }: { t: st
       {(bad || (got && 'err' in got)) && <p className="hint bad" role="alert">{bad || (got && 'err' in got ? L.files[got.err] : '')}</p>}
       {got && !('err' in got) && <ul className="got" aria-live="polite">
         <li>{L.got[got.kind](got.kind === 'notes' ? got.months.length : got.state.tx.length)}</li>
-        <li>{L.gotBal(balance(got.state), got.state.keep)}</li>
+        <li>{L.gotBal(pocket(got.state), got.state.keep)}</li>
         {got.months.length > 0 && <li>{got.months.map(D.month).join(', ')}</li>}
         {got.warn.map((w, i) => <li key={i}>{L.problem(w)}</li>)}
       </ul>}
@@ -168,6 +191,8 @@ export const BackupSheet = ({ s, t, L, onClose, onSaved }: { s: State; t: string
 
 export const EditSheet = ({ s, t, L, onClose, onDone, rec }: Common & { rec: Entry | Loan }) => {
   const [a, setA] = useState(two(rec.a)), [l, setL] = useState(rec.l ?? ''), [date, setDate] = useState(rec.date), entry = 'k' in rec;
+  // Lines the balance check made itself can turn out to be something else
+  const x = 'k' in rec && (rec.k === 'lost' || (rec.k === 'in' && Object.values(TEXT).some((y) => y.foundIn === rec.l))) ? rec : null, side = x?.k === 'in' ? 'more' : 'less';
   const save = () => {
     const v = toSen(a);
     if (!v) return L.badEdit;
@@ -179,6 +204,7 @@ export const EditSheet = ({ s, t, L, onClose, onDone, rec }: Common & { rec: Ent
     <Sheet title={L.editTitle} L={L} onClose={onClose} onSave={save} extra={<button type="button" className="quiet" onClick={() => onDone(entry ? removeEntry(s, rec as Entry) : { ...s, loans: s.loans.filter((y) => y.id !== rec.id) }, L.removed(rec.a))}>{L.remove1}</button>}>
       <label>{L.amount}<input inputMode="decimal" value={a} onChange={(e) => setA(e.target.value)} /></label>
       <label>{L.nameOpt}<input maxLength={60} value={l} onChange={(e) => setL(e.target.value)} /></label>
+      {x && <><strong>{x.k === 'in' ? L.recountIn : L.recountTitle}</strong>{(['wrong', 'moved'] as const).filter((w) => w === 'wrong' || x.k !== 'in' || s.keep >= x.a).map((w) => <button type="button" className="way" key={w} onClick={() => onDone(recount(s, x, w), L.recounted)}><strong>{L.why[side][w]}</strong><span className="sub">{L.whySub[side][w]}</span></button>)}</>}
       <label>{L.date}<input type="date" max={t} value={date} onChange={(e) => setDate(e.target.value)} /></label>
     </Sheet>
   );

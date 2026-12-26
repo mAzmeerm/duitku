@@ -8,7 +8,7 @@
 
 A private money tracker for your phone. No account, no signal needed, in Malay and English.
 
-`v2.0.0`
+`v2.1.0`
 
 <img src=".github/screens.png" alt="Four DuitKu screens with sample data: today's number shown as banknotes, the keypad showing today's number change while typing 8+3.5, the most expensive day of the week, and the November page">
 
@@ -25,14 +25,13 @@ So version 2 starts from the notes. Type a number, nothing else is required, and
 ## One sum runs everything
 
 ```
-  RM 2,777.50   balance
-− RM 1,200.00   savings
+  RM 1,577.50   in the bank you spend from
 − RM   450.00   rent due before payday
 ─────────────
   RM 1,127.50   ÷ 11 days  =  RM 102.50 today
 ```
 
-Spend less and tomorrow goes up. Spend more and DuitKu shows what it costs, then lets you choose how to cover it.
+Your savings bank is kept separate and never counts. Spend less and tomorrow goes up. Spend more and DuitKu shows what it costs, then lets you choose how to cover it.
 
 ## What you can do
 
@@ -40,7 +39,7 @@ Spend less and tomorrow goes up. Spend more and DuitKu shows what it costs, then
 |---|---|
 | ⚡ **Log it in seconds** | Type `13.5`, `8+3.5` or `lunch 12`. The things you buy often become one-tap buttons. Undo is always there. |
 | 💸 **Go over without panic** | Spread it until payday, cover it tomorrow, or take it from savings. You see the result before you choose. |
-| 🙈 **Forget to log** | Enter your real balance. DuitKu works out what was missed and spreads it over the days since you last checked. |
+| 🙈 **Forget to log** | Enter what your spending bank really holds. If it differs, DuitKu asks why: spent, moved to savings, or an earlier mistake. |
 | 🏠 **Pay the boring stuff** | Rent, loans and road tax are set aside before they can look like spending money. |
 | 📖 **Read your week** | A short story every Sunday: the total, the most expensive day, and what comes next. |
 | 🌧️ **Have no salary** | Allowance or no fixed income works too. Say how many days the money has to last. |
@@ -109,6 +108,11 @@ React, TypeScript and Vite. No backend and no environment variables. Netlify pub
 <summary><b>What changed in each version</b></summary>
 
 <br>
+
+**2.1.0**
+- Spending bank and savings bank are separate, and money can move between them
+- A balance that does not match is no longer assumed to be spending: the app asks why
+- Differences already recorded as spending can be corrected from the month page
 
 **2.0.0**
 - New dashboard and flow built around today's number
