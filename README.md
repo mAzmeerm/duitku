@@ -1,55 +1,95 @@
+<div align="center">
+
+<img src="public/icon.svg" width="88" alt="">
+
 # DuitKu
 
-**How much can I spend today?** A private money tracker for the phone. It works offline, needs no account, and keeps every record on the device.
+**Open it. See one number. That's what you can spend today.**
 
-Current version: **2.0.0** (also shown at the bottom of the app)
+A private money tracker for your phone. No account, no signal needed, in Malay and English.
 
-## How it works
+`v2.0.0`
 
-One sum runs the whole app:
+<img src=".github/screens.png" alt="Four DuitKu screens with sample data: today's number shown as banknotes, the keypad showing today's number change while typing 8+3.5, the most expensive day of the week, and the November page">
+
+<sub>Sample data, not a real wallet.</sub>
+
+</div>
+
+## Why it exists
+
+The first DuitKu was a proper finance app: accounts, categories, forms. I kept going back to my notes app, because typing `13.5 + 6.20` is faster than filling in a form.
+
+So version 2 starts from the notes. Type a number, nothing else is required, and get something back for it: how much is left for today.
+
+## One sum runs everything
 
 ```
-(balance − savings − bills due before the next money) ÷ days left = what you can spend today
+  RM 2,777.50   balance
+− RM 1,200.00   savings
+− RM   450.00   rent due before payday
+─────────────
+  RM 1,127.50   ÷ 11 days  =  RM 102.50 today
 ```
 
-Spend less today and tomorrow goes up. Spend more and the app shows ways to cover it.
+Spend less and tomorrow goes up. Spend more and DuitKu shows what it costs, then lets you choose how to cover it.
 
-## What it does
+## What you can do
 
-- **Dashboard:** today's number, this month against last month, the week, balance, savings, bills and loans.
-- **Quick entry:** type `13.5`, `8+3.5` or `lunch 12`, or tap a button for the things you buy often. Every save can be undone.
-- **Any income:** salary, allowance, or none at all. With no fixed income you choose how many days the money must last.
-- **Bills and debts:** monthly, yearly or one-off, set aside before the daily number.
-- **Check balance:** enter the real balance and the app works out what was never recorded.
-- **Going over:** spread it out, cover it tomorrow, or take it from savings.
-- **Weekly story and month pages:** open any past month and correct its records.
-- **Malay and English.**
+| | |
+|---|---|
+| ⚡ **Log it in seconds** | Type `13.5`, `8+3.5` or `lunch 12`. The things you buy often become one-tap buttons. Undo is always there. |
+| 💸 **Go over without panic** | Spread it until payday, cover it tomorrow, or take it from savings. You see the result before you choose. |
+| 🙈 **Forget to log** | Enter your real balance. DuitKu works out what was missed and spreads it over the days since you last checked. |
+| 🏠 **Pay the boring stuff** | Rent, loans and road tax are set aside before they can look like spending money. |
+| 📖 **Read your week** | A short story every Sunday: the total, the most expensive day, and what comes next. |
+| 🌧️ **Have no salary** | Allowance or no fixed income works too. Say how many days the money has to last. |
+| 📝 **Bring your notes** | Paste a list like the one below and it becomes month pages. |
 
-## Your data
+```
+Bulan 11
+Simpanan - 500
+Income
+Elaun - 750
+Spend
+Belanja - 13.5 + 6.20 + 4
+```
 
-- Records live in the browser's IndexedDB on this device. Clearing the site's data deletes them, so make a backup now and then: *Data and settings → Make backup*.
-- The backup is a plain JSON file and is **not encrypted**.
-- *Bring data in* reads a DuitKu backup (old or new) or pasted notes with headings like `Bulan 11`. It replaces the current records.
-- Records from version 1 are converted when version 2 first opens. The originals are not changed and can still be downloaded. Accounts and categories are gone: balances are added together and a category becomes the record's name.
+## Your data stays yours
 
-## Run it
+Records are kept on your phone and are never sent anywhere. That has two consequences:
+
+- **Clearing the browser's data deletes your records.** Make a backup now and then under *Data and settings*.
+- **The backup file is not encrypted.** Keep it somewhere private.
+
+Coming from version 1? Your records are converted the first time version 2 opens, and the originals stay untouched and downloadable.
+
+## Run it yourself
 
 ```
 yarn
-yarn dev        # local server
-yarn test       # money, import and migration checks
-yarn typecheck
-yarn build      # output in dist/
+yarn dev
 ```
 
-Built with React, TypeScript and Vite. Netlify publishes `dist/` whenever `main` is pushed. There is no backend and there are no environment variables.
+<details>
+<summary><b>For developers</b></summary>
+
+<br>
+
+```
+yarn test        # money, import and conversion checks
+yarn typecheck
+yarn build       # output in dist/
+```
+
+React, TypeScript and Vite. No backend and no environment variables. Netlify publishes `dist/` whenever `main` is pushed.
 
 | File | Holds |
 |---|---|
 | `src/flow.ts` | All the money rules |
 | `src/parse.ts` | Reading amounts and pasted notes |
 | `src/data.ts` | Backup, import and conversion from version 1 |
-| `src/db.ts` | Storage on the device |
+| `src/db.ts` | Storage on the device (IndexedDB) |
 | `src/i18n.ts` | Every word in both languages |
 | `src/App.tsx`, `src/sheets.tsx`, `src/ui.tsx` | The screens |
 | `src/finance.ts`, `src/types.ts` | Version 1 data, kept for conversion |
@@ -57,25 +97,34 @@ Built with React, TypeScript and Vite. Netlify publishes `dist/` whenever `main`
 
 `public/icon.svg` is the icon source. Export the 192 and 512 PNG files from it again if it changes.
 
-## Versions
-
-The number follows [Semantic Versioning](https://semver.org) and is set only in `package.json`:
+**Versioning** follows [Semantic Versioning](https://semver.org). The app reads its number from `package.json`; update the one at the top of this page too.
 
 - **Major:** the way the app works or saves data changes.
 - **Minor:** something new is added.
 - **Patch:** something is fixed.
 
-### 2.0.0
+</details>
 
+<details>
+<summary><b>What changed in each version</b></summary>
+
+<br>
+
+**2.0.0**
 - New dashboard and flow built around today's number
 - Bills, loans, savings, weekly story, notes import and one-tap entry
 - New icon, and updates now show on the first open
 - Accounts, categories and transfers removed
 
-### 1.0.0
-
+**1.0.0**
 - Accounts, categories, monthly summary, JSON backup, Malay and English
 
-## Credit
+</details>
 
-Made by [mAzmeerm](https://github.com/mAzmeerm).
+---
+
+<div align="center">
+
+Made by [mAzmeerm](https://github.com/mAzmeerm), for one wallet: mine.
+
+</div>
