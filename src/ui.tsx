@@ -13,7 +13,7 @@ export const tone = (a: number): string => (a < 100 ? INK : NOTE[big(a)]);
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 export const Icon = ({ d, s = 22 }: { d: string; s?: number }) => <svg className="i" width={s} height={s} viewBox="0 0 22 22" aria-hidden="true"><path d={d} /></svg>;
-export const CROSS = 'M6 6l10 10M16 6L6 16', NEXT = 'M9 5l6 6-6 6', BACK = 'M14 5l-7 6 7 6', DEL = 'M8 5h11v12H8l-6-6zM11 9l4 4M15 9l-4 4';
+export const CROSS = 'M6 6l10 10M16 6L6 16', NEXT = 'M9 5l6 6-6 6', BACK = 'M14 5l-7 6 7 6', SLIDERS = 'M3 7h8M15 7h4M3 15h4M11 15h8M11 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 15a2 2 0 1 0 4 0a2 2 0 1 0-4 0', DEL = 'M8 5h11v12H8l-6-6zM11 9l4 4M15 9l-4 4';
 
 export const Note = ({ n, r = 0, fly = '' }: { n: number; r?: number; fly?: string }) => (
   <div className={`nt ${fly}`} style={{ background: NOTE[n], transform: fly ? undefined : `rotate(${r}deg)` }}>

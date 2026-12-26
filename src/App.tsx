@@ -4,25 +4,25 @@ import type { Read } from './data';
 import { db } from './db';
 import * as F from './flow';
 import type { Item, State } from './flow';
-import { catName, dates, loadLang, saveLang, TEXT } from './i18n';
+import { catName, dates, loadLang, loadTheme, saveLang, saveTheme, TEXT } from './i18n';
 import type { Lang } from './i18n';
 import { parseBalance, parseEntry } from './parse';
 import { BackupSheet, BillsSheet, BringSheet, ChipsSheet, download, EditSheet, MonthPage, MoveSheet, OverSheet, PlanSheet, WhySheet } from './sheets';
 import type { Backup } from './types';
 import { rm, todayStr } from './types';
-import { Amount, Bars, BigNumber, Icon, NEXT, NOTE, Note, Pad, Pile, plain, Story, tone, Trend } from './ui';
+import { Amount, BACK, Bars, BigNumber, Icon, NEXT, NOTE, Note, Pad, Pile, plain, Sheet, SLIDERS, Story, tone, Trend } from './ui';
 import type { Mode, Slide } from './ui';
 
 // step: one of the four first-time questions, which lead on to the next one
 type PadUi = { t: 'pad'; mode: Mode; step?: boolean; title?: string; chips?: [number, string][]; income?: number; story?: string };
-type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' | 'move' } | { t: 'why'; real: number; story?: string } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | { t: 'month'; m: string } | { t: 'edit'; m: string; id: string } | { t: 'slides'; slides: Slide[] };
+type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' | 'move' | 'settings' | 'wipe' } | { t: 'why'; real: number; story?: string } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | { t: 'month'; m: string } | { t: 'edit'; m: string; id: string } | { t: 'slides'; slides: Slide[] };
 
 const add = (s: State, items: Item[], mode: Mode, t: string): State => mode === 'loan'
   ? { ...s, loans: [...s.loans, ...items.map((x) => ({ id: F.id(), date: t, ...x }))] }
   : { ...s, tx: [...s.tx, ...items.map((x) => ({ id: F.id(), date: t, k: mode === 'in' ? 'in' as const : 'out' as const, ...x }))] };
 
 export default function App() {
-  const [lang, setLang] = useState(loadLang), L = TEXT[lang], D = dates(lang);
+  const [lang, setLang] = useState(loadLang), L = TEXT[lang], D = dates(lang), [theme, setTheme] = useState(loadTheme);
   const [s, setS] = useState<State | null>(null), [old, setOld] = useState<Backup | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'broken'>('loading');
   const [t, setT] = useState(todayStr), [ui, setUi] = useState<Ui | null>(null), [q, setQ] = useState('');
@@ -41,6 +41,7 @@ export default function App() {
     return () => { clearInterval(tick); document.removeEventListener('visibilitychange', wake); };
   }, []);
   useEffect(() => { document.documentElement.lang = lang === 'bm' ? 'ms' : 'en'; }, [lang]);
+  useEffect(() => { document.documentElement.style.colorScheme = theme === 'auto' ? '' : theme; saveTheme(theme); }, [theme]);
   useEffect(() => { if (!toast) return; const x = setTimeout(() => setToast(null), 7000); return () => clearTimeout(x); }, [toast]);
 
   const go = (x: Ui | null) => { setQ(''); setUi(x); if (x) setToast(null); };
@@ -70,6 +71,8 @@ export default function App() {
     setFx(diff && s ? { a: diff, key: Date.now() } : null);
     setToast(text ? { text, undo: undo ?? undefined } : null);
   };
+
+  const wipe = () => db.clear().then(() => { setS(null); setOld(null); setFx(null); go({ t: 'hello' }); }, () => { go(null); setToast({ text: L.errWipe }); });
 
   const p = ui?.t === 'pad' ? ui : null;
   const pay = (x: State) => (x.src ? L.src[x.src] : L.modes.in);
@@ -189,6 +192,7 @@ export default function App() {
             <button onClick={() => go({ t: 'month', m: F.month(t) })}>{D.month(F.month(t))}<Icon d={NEXT} s={18} /></button>
             <button className="left" aria-label={`${due ? L.leftDue(v.src) : L.left(v.src, d.left)}. ${L.changePlan}`} onClick={() => go({ t: 'plan' })}>{due ? L.leftDue(v.src) : L.left(v.src, d.left)}<Icon d={NEXT} s={18} /></button>
           </header>
+          <button className="gear" aria-label={L.data} onClick={() => go({ t: 'settings' })}><Icon d={SLIDERS} /></button>
           <div className="say">
             <span>{d.today < 0 ? L.over : typed ? L.willBe : stale ? L.estimate : L.canSpend}</span>
             <BigNumber sen={Math.abs(d.today)} />
@@ -216,11 +220,6 @@ export default function App() {
             {[...s.bills].sort((a, b) => (a.due < b.due ? -1 : 1)).map((b) => <div className="rw" key={b.id}><span>{b.l}<span className="sub">{rm(b.a)}, {b.due < t ? L.lateSince(D.short(b.due)) : L.dueOn(D.short(b.due))}{b.due < s.next ? `, ${L.aside}` : ''}</span></span><button className="quiet" aria-label={`${L.pay} ${b.l}`} onClick={() => change(F.payBill(s, b, t), L.billPaid(b.l))}>{L.pay}</button></div>)}
             {s.loans.filter((x) => !x.paid).map((x) => <div className="rw" key={x.id}><span>{L.borrowed(x.l ?? L.noName)}<span className="sub">{rm(x.a)}, {D.short(x.date)}</span></span><button className="quiet" onClick={() => change({ ...s, loans: s.loans.map((y) => (y === x ? { ...x, paid: t } : y)) }, L.loanDone)}>{L.paidBack}</button></div>)}
 
-            <h3 className="gap">{L.data}</h3>
-            <div className="rw"><span>{L.backup}<span className="sub">{!s.backup ? L.noBackup : s.backup === t ? L.backupToday : L.backupAgo(F.between(s.backup, t))}</span></span><button className="quiet" onClick={() => go({ t: 'backup' })}>{L.makeBackup}</button></div>
-            <div className="rw"><span>{L.bring}<span className="sub">{L.bringSub}</span></span><button className="quiet" onClick={() => go({ t: 'bring' })}>{L.choose}</button></div>
-            {old && <div className="rw"><span>{L.oldData}<span className="sub">{L.oldDataSub}</span></span><button className="quiet" onClick={() => download(`duitku-v1-${t}.json`, JSON.stringify(old, null, 1))}>{L.download}</button></div>}
-            <div className="rw"><span>{L.language}</span>{langs}</div>
             {footer}
           </>}
         </div>
@@ -249,6 +248,25 @@ export default function App() {
       {s && ui?.t === 'why' && <WhySheet s={s} d={F.pocket(s) - ui.real} L={L} onClose={dismiss} onPick={(w) => checked(ui.real, w, ui.story)} />}
       {common && ui?.t === 'over' && <OverSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} onPlan={() => go({ t: 'plan' })} onUndo={ui.undo && (() => { store(ui.undo!); setFx(null); go(null); setToast({ text: L.spendCancelled }); })} />}
       {ui?.t === 'bring' && <BringSheet t={t} L={L} D={D} replacing={!!s} cat={(c) => catName(c, lang)} onClose={dismiss} onRead={adopt} />}
+      {s && ui?.t === 'settings' && <div className="month" role="dialog" aria-modal="true" aria-label={L.data} onKeyDown={(e) => { if (e.key === 'Escape') dismiss(); }}>
+        <div className="head"><button autoFocus onClick={dismiss} aria-label={L.back}><Icon d={BACK} /></button><strong>{L.data}</strong></div>
+        <h3>{L.setMoney}</h3>
+        {([[L.income, due ? L.leftDue(s.src) : `${s.src ? L.src[s.src] : L.srcSeg}, ${L.left(s.src, d.left)}`, 'plan'], [L.savings, rm(s.keep), 'move'], [L.bills, L.count(s.bills.length), 'bills'], [L.chipsTitle, L.count(chips.length), 'chips']] as [string, string, 'plan' | 'move' | 'bills' | 'chips'][])
+          .map(([name, sub, to]) => <button className="rw" key={to} onClick={() => go({ t: to })}><span>{name}<span className="sub">{sub}</span></span><Icon d={NEXT} /></button>)}
+        <h3>{L.setLook}</h3>
+        <div className="rw"><span>{L.language}</span>{langs}</div>
+        <div className="rw"><span>{L.theme}</span><div className="seg" role="group" aria-label={L.theme}>{(['auto', 'light', 'dark'] as const).map((x) => <button key={x} aria-pressed={theme === x} onClick={() => setTheme(x)}>{L.themes[x]}</button>)}</div></div>
+        <h3>{L.setData}</h3>
+        <div className="rw"><span>{L.backup}<span className="sub">{!s.backup ? L.noBackup : s.backup === t ? L.backupToday : L.backupAgo(F.between(s.backup, t))}</span></span><button type="button" className="quiet" onClick={() => go({ t: 'backup' })}>{L.makeBackup}</button></div>
+        <div className="rw"><span>{L.bring}<span className="sub">{L.bringSub}</span></span><button type="button" className="quiet" onClick={() => go({ t: 'bring' })}>{L.choose}</button></div>
+        {old && <div className="rw"><span>{L.oldData}<span className="sub">{L.oldDataSub}</span></span><button type="button" className="quiet" onClick={() => download(`duitku-v1-${t}.json`, JSON.stringify(old, null, 1))}>{L.download}</button></div>}
+        <div className="rw"><span>{L.wipe}<span className="sub">{L.wipeSub}</span></span><button type="button" className="quiet danger" onClick={() => go({ t: 'wipe' })}>{L.wipeOpen}</button></div>
+        {footer}
+      </div>}
+      {s && ui?.t === 'wipe' && <Sheet title={L.wipeTitle} L={L} onClose={dismiss} extra={<button type="button" className="quiet" onClick={() => go({ t: 'backup' })}>{L.makeBackup}</button>}>
+        <p>{L.wipeWhat(s.tx.length + s.loans.length)}</p><p className="small">{L.wipeNoUndo}</p>
+        <button type="button" className="main danger" onClick={wipe}>{L.wipeYes}</button>
+      </Sheet>}
       {common && ui?.t === 'backup' && <BackupSheet {...common} onSaved={store} />}
       {s && (ui?.t === 'month' || ui?.t === 'edit') && <MonthPage s={s} m={ui.m} L={L} D={D} onClose={dismiss} onMonth={(m) => go({ t: 'month', m })} onEdit={(id) => go({ t: 'edit', m: ui.m, id })} />}
       {common && ui?.t === 'edit' && rec && <EditSheet {...common} rec={rec} onDone={(x, m) => { change(x, m); go({ t: 'month', m: ui.m }); setToast({ text: m, undo: common.s }); }} />}

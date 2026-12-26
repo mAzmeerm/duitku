@@ -8,7 +8,7 @@
 
 A private money tracker for your phone. No account, no signal needed, in Malay and English.
 
-`v2.1.0`
+`v2.2.0`
 
 <img src=".github/screens.png" alt="Four DuitKu screens with sample data: today's number shown as banknotes, the keypad showing today's number change while typing 8+3.5, the most expensive day of the week, and the November page">
 
@@ -58,7 +58,7 @@ Belanja - 13.5 + 6.20 + 4
 
 Records are kept on your phone and are never sent anywhere. That has two consequences:
 
-- **Clearing the browser's data deletes your records.** Make a backup now and then under *Data and settings*.
+- **Clearing the browser's data deletes your records.** Make a backup now and then under *Settings*.
 - **The backup file is not encrypted.** Keep it somewhere private.
 
 Coming from version 1? Your records are converted the first time version 2 opens, and the originals stay untouched and downloadable.
@@ -108,6 +108,10 @@ React, TypeScript and Vite. No backend and no environment variables. Netlify pub
 <summary><b>What changed in each version</b></summary>
 
 <br>
+
+**2.2.0**
+- One Settings page, opened from the top of the dashboard: income, savings, bills, buttons, language, theme and data
+- Start over: delete every record on the phone
 
 **2.1.0**
 - Spending bank and savings bank are separate, and money can move between them

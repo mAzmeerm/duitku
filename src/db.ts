@@ -35,6 +35,13 @@ const meta = <T>(key: string): Promise<T | undefined> =>
 export const db = {
   load: () => meta<State>('state'),
   save: (value: State): Promise<unknown> => run('meta', 'readwrite', (s) => s.put({ key: 'state', value })),
+  // Everything on this device, version 1 records included, in one transaction
+  clear: (): Promise<void> => open().then((d) => new Promise((resolve, reject) => {
+    const names = ['tx', 'accounts', 'meta'], tx = d.transaction(names, 'readwrite');
+    for (const n of names) tx.objectStore(n).clear();
+    tx.oncomplete = () => { d.close(); resolve(); };
+    tx.onabort = () => { d.close(); reject(tx.error); };
+  })),
   // Version 1 data as its own backup format, or null when there is none
   old: async (): Promise<Backup | null> => {
     const [transactions, accounts, categories] = await Promise.all([

@@ -15,6 +15,7 @@ a{color:var(--tealink);text-underline-offset:3px}
 .small,.sub{font-size:14px;color:var(--soft)}
 .main{background:var(--teal);color:#fff;border-radius:12px;padding:0 18px;font-weight:500}
 .quiet{border:1px solid var(--line);padding:0 14px}
+.quiet.danger{color:var(--n10)}.main.danger{background:#b3202a}
 .i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .gap{margin-top:22px!important}
 
@@ -26,7 +27,8 @@ a{color:var(--tealink);text-underline-offset:3px}
 .now :focus-visible,.story :focus-visible{outline-color:#fff}
 .now header{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 0;white-space:nowrap}
 .now header button{padding:0 10px;font-weight:700;font-size:min(16px,4.4cqw);display:flex;align-items:center;gap:4px}.now header .left{font-weight:500;font-size:min(14px,3.9cqw)}
-.say{padding:6px 18px 0}.say span,.say em{display:block;font-size:15px;font-style:normal;line-height:1.35}
+.gear{position:absolute;z-index:1;right:10px;top:calc(48px + var(--top));width:44px;display:grid;place-items:center}
+.say{padding:6px 18px 0}.say span{padding-right:44px}.say span,.say em{display:block;font-size:15px;font-style:normal;line-height:1.35}
 .num{display:flex;align-items:flex-start;font-size:min(19cqw,84px);line-height:1.05;letter-spacing:-.045em;white-space:nowrap;margin:2px 0 4px}.num.long{font-size:min(15cqw,68px)}.num.xl{font-size:min(12cqw,56px)}
 .num i{font-style:normal;font-size:.36em;letter-spacing:0;margin:.32em .25em 0 0}
 .pile{position:absolute;left:50%;top:calc(184px + var(--top));width:0;height:0}

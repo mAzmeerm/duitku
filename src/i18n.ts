@@ -24,7 +24,7 @@ const en = {
   realBalance: 'Spending bank', checkedToday: 'Checked today', checkedAgo: (n: number) => `Checked ${D(n)} ago`, savings: 'Savings bank', savingsSub: 'Tap to move money or correct it', lasts: 'All money lasts', lastsSub: 'Savings included, at your current pace', days: D,
   bills: 'Bills and debts', add: 'Add', noBills: 'Rent, car, PTPTN, road tax. Set aside first, so the daily number is honest.', bill: 'Bill', aside: 'set aside', dueOn: (d: string) => `due ${d}`, lateSince: (d: string) => `overdue since ${d}`, pay: 'Pay', billPaid: (n: string) => `${n} paid`,
   borrowed: (n: string) => `${n} borrowed`, paidBack: 'Paid back?', loanDone: 'Loan paid back',
-  data: 'Data and settings', backup: 'Backup', noBackup: 'Never made', backupToday: 'Made today', backupAgo: (n: number) => `${D(n)} ago`, makeBackup: 'Make backup', bring: 'Bring data in', bringSub: 'Notes, old DuitKu, or a backup', choose: 'Choose', language: 'Language',
+  data: 'Settings', setMoney: 'Money', setLook: 'Display', setData: 'Data', income: 'Income and days', count: (n: number) => (n ? `${n} saved` : 'None yet'), theme: 'Theme', themes: { auto: 'Phone', light: 'Light', dark: 'Dark' }, wipe: 'Start over', wipeSub: 'Delete every record on this phone', wipeOpen: 'Delete', wipeTitle: 'Delete everything?', wipeWhat: (n: number) => `${n} ${n === 1 ? 'record' : 'records'}, both bank balances, bills and buttons will be deleted, and the first questions come back.`, wipeNoUndo: 'This cannot be undone. Make a backup first if you may want them again.', wipeYes: 'Delete everything', errWipe: 'Nothing was deleted. Close the app and try again.', backup: 'Backup', noBackup: 'Never made', backupToday: 'Made today', backupAgo: (n: number) => `${D(n)} ago`, makeBackup: 'Make backup', bring: 'Bring data in', bringSub: 'Notes, old DuitKu, or a backup', choose: 'Choose', language: 'Language',
   oldData: 'Data from the first app', oldDataSub: 'Still kept as it was', download: 'Download', madeBy: 'Made by', check: 'Check balance', spend: 'Spend',
   // Keypad
   modes: { out: 'Spend', in: 'Money in', loan: 'Lend' }, close: 'Close', skip: 'Skip', next: 'Next', save: 'Save', del: 'Delete one', input: 'Amount or words', notYet: 'Not yet',
@@ -86,7 +86,7 @@ const bm: typeof en = {
   realBalance: 'Bank belanja', checkedToday: 'Disemak hari ini', checkedAgo: (n) => `Disemak ${n} hari lepas`, savings: 'Bank simpanan', savingsSub: 'Tap untuk pindah duit atau betulkan', lasts: 'Semua duit tahan', lastsSub: 'Termasuk simpanan, ikut kadar sekarang', days: H,
   bills: 'Bil dan hutang', add: 'Tambah', noBills: 'Sewa, kereta, PTPTN, cukai jalan. Diasingkan dulu supaya jatah harian tak menipu.', bill: 'Bil', aside: 'dah diasingkan', dueOn: (d) => `bayar ${d}`, lateSince: (d) => `tertunggak sejak ${d}`, pay: 'Bayar', billPaid: (n) => `${n} dibayar`,
   borrowed: (n) => `${n} pinjam`, paidBack: 'Dah bayar?', loanDone: 'Pinjaman dah dibayar',
-  data: 'Data dan tetapan', backup: 'Backup', noBackup: 'Belum pernah dibuat', backupToday: 'Dibuat hari ini', backupAgo: (n) => `${n} hari lepas`, makeBackup: 'Buat backup', bring: 'Bawa masuk data', bringSub: 'Notes, DuitKu lama, atau backup', choose: 'Pilih', language: 'Bahasa',
+  data: 'Tetapan', setMoney: 'Duit', setLook: 'Paparan', setData: 'Data', income: 'Sumber duit dan tempoh', count: (n) => (n ? `${n} disimpan` : 'Belum ada'), theme: 'Tema', themes: { auto: 'Ikut telefon', light: 'Cerah', dark: 'Gelap' }, wipe: 'Mula semula', wipeSub: 'Padam semua rekod dalam telefon ni', wipeOpen: 'Padam', wipeTitle: 'Padam semua?', wipeWhat: (n) => `${n} rekod, baki dua-dua bank, bil dan butang akan dipadam, dan soalan mula keluar semula.`, wipeNoUndo: 'Tak boleh diundur. Buat backup dulu kalau mungkin nak semula.', wipeYes: 'Padam semua', errWipe: 'Tiada apa dipadam. Tutup app dan cuba lagi.', backup: 'Backup', noBackup: 'Belum pernah dibuat', backupToday: 'Dibuat hari ini', backupAgo: (n) => `${n} hari lepas`, makeBackup: 'Buat backup', bring: 'Bawa masuk data', bringSub: 'Notes, DuitKu lama, atau backup', choose: 'Pilih', language: 'Bahasa',
   oldData: 'Data app versi pertama', oldDataSub: 'Masih disimpan macam asal', download: 'Muat turun', madeBy: 'Dibuat oleh', check: 'Semak baki', spend: 'Belanja',
   modes: { out: 'Belanja', in: 'Masuk', loan: 'Pinjam' }, close: 'Tutup', skip: 'Langkau', next: 'Seterusnya', save: 'Simpan', del: 'Padam satu', input: 'Angka atau perkataan', notYet: 'Belum',
   ask: { bal: 'Bank belanja ada berapa?', start: '1/4 Bank belanja ada berapa?', keep: '3/4 Bank simpanan ada berapa?', pay: (s) => `${s ? srcBm[s] : 'Duit'} masuk berapa?`, save: 'Nak simpan berapa dulu?' }, balRight: '1/4 Bank belanja ada macam ni?', beforeStory: 'Sebelum cerita: bank belanja ada berapa?',
@@ -148,4 +148,16 @@ export const loadLang = (): Lang => {
 };
 export const saveLang = (l: Lang): void => {
   try { localStorage.setItem('duitku-lang', l); } catch { /* still applies until the app closes */ }
+};
+
+export type Theme = 'auto' | 'light' | 'dark';
+export const loadTheme = (): Theme => {
+  try {
+    const saved = localStorage.getItem('duitku-theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch { /* storage blocked: follow the phone */ }
+  return 'auto';
+};
+export const saveTheme = (x: Theme): void => {
+  try { localStorage.setItem('duitku-theme', x); } catch { /* still applies until the app closes */ }
 };
