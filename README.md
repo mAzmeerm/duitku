@@ -85,9 +85,7 @@ yarn typecheck
 yarn build       # output in dist/
 ```
 
-React, TypeScript and Vite. No backend and no environment variables. Netlify publishes `dist/` whenever `main` is pushed.
-
-Cloudflare works too, as a Worker with only static files: build command `yarn build`, deploy command `npx wrangler deploy`, settings in `wrangler.jsonc`. `public/404.html` must stay, or a missing script would be answered with the main page.
+React, TypeScript and Vite. No backend and no environment variables. Cloudflare builds and publishes `dist/` whenever `main` is pushed, as a Worker with only static files: build command `yarn build`, deploy command `npx wrangler deploy`, settings in `wrangler.jsonc`. `public/404.html` must stay, or a missing script would be answered with the main page.
 
 | File | Holds |
 |---|---|
