@@ -8,9 +8,9 @@
 
 A private money tracker for your phone. No account, no signal needed, in Malay and English.
 
-`v2.2.0`
+`v2.3.0`
 
-<img src=".github/screens.png" alt="Four DuitKu screens with sample data: today's number shown as banknotes, the keypad showing today's number change while typing 8+3.5, the most expensive day of the week, and the November page">
+<img src=".github/screens.png" alt="Four DuitKu screens with sample data: what is left of a daily target with a note that the money lasts 9 days, the keypad with name buttons and a reason, the month added up by item, and every grocery trip in it">
 
 <sub>Sample data, not a real wallet.</sub>
 
@@ -37,10 +37,12 @@ Your savings bank is kept separate and never counts. Spend less and tomorrow goe
 
 | | |
 |---|---|
-| ⚡ **Log it in seconds** | Type `13.5`, `8+3.5` or `lunch 12`. The things you buy often become one-tap buttons. Undo is always there. |
+| ⚡ **Log it in seconds** | Type `13.5`, `8+3.5` or `lunch 12`. The things you buy often become one-tap buttons, and names whose price changes wait on the keypad. Add a reason if you like. Undo is always there. |
 | 💸 **Go over without panic** | Spread it until payday, cover it tomorrow, or take it from savings. You see the result before you choose. |
+| 🎯 **Set a daily target** | Optional. If it is too high to reach payday, DuitKu says how many days the money lasts and what amount would be enough. |
 | 🙈 **Forget to log** | Enter what your spending bank really holds. If it differs, DuitKu asks why: spent, moved to savings, or an earlier mistake. |
 | 🏠 **Pay the boring stuff** | Rent, loans and road tax are set aside before they can look like spending money. |
+| 🛒 **See what groceries cost** | A month can be added up by item. Tap one to see each purchase, its reason, and how it compares with last month. |
 | 📖 **Read your week** | A short story every Sunday: the total, the most expensive day, and what comes next. |
 | 🌧️ **Have no salary** | Allowance or no fixed income works too. Say how many days the money has to last. |
 | 📝 **Bring your notes** | Paste a list like the one below and it becomes month pages. |
@@ -60,6 +62,8 @@ Records are kept on your phone and are never sent anywhere. That has two consequ
 
 - **Clearing the browser's data deletes your records.** Make a backup now and then under *Settings*.
 - **The backup file is not encrypted.** Keep it somewhere private.
+
+When a new version is out, the app asks you to reload. Your records stay.
 
 Coming from version 1? Your records are converted the first time version 2 opens, and the originals stay untouched and downloadable.
 
@@ -108,6 +112,14 @@ React, TypeScript and Vite. No backend and no environment variables. Netlify pub
 <summary><b>What changed in each version</b></summary>
 
 <br>
+
+**2.3.0**
+- Optional daily target, set from the dashboard, with how many days the money lasts when the target is too high
+- Optional reason for each spend
+- Month page can add spending up by item
+- Names you use often are one tap on the keypad, with or without a fixed price
+- When a new version is out while the app is open, it asks you to reload
+- Fixed: with reduced motion on, a banknote stayed on screen after spending
 
 **2.2.0**
 - One Settings page, opened from the top of the dashboard: income, savings, bills, buttons, language, theme and data

@@ -7,7 +7,8 @@ import type { Item, State } from './flow';
 import { catName, dates, loadLang, loadTheme, saveLang, saveTheme, TEXT } from './i18n';
 import type { Lang } from './i18n';
 import { parseBalance, parseEntry } from './parse';
-import { BackupSheet, BillsSheet, BringSheet, ChipsSheet, download, EditSheet, MonthPage, MoveSheet, OverSheet, PlanSheet, WhySheet } from './sheets';
+import { BackupSheet, BillsSheet, BringSheet, ChipsSheet, download, EditSheet, GoalSheet, MonthPage, MoveSheet, OverSheet, PlanSheet, WhySheet } from './sheets';
+import type { Where } from './sheets';
 import type { Backup } from './types';
 import { rm, todayStr } from './types';
 import { Amount, BACK, Bars, BigNumber, Icon, NEXT, NOTE, Note, Pad, Pile, plain, Sheet, SLIDERS, Story, tone, Trend } from './ui';
@@ -15,11 +16,17 @@ import type { Mode, Slide } from './ui';
 
 // step: one of the four first-time questions, which lead on to the next one
 type PadUi = { t: 'pad'; mode: Mode; step?: boolean; title?: string; chips?: [number, string][]; income?: number; story?: string };
-type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' | 'move' | 'settings' | 'wipe' } | { t: 'why'; real: number; story?: string } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | { t: 'month'; m: string } | { t: 'edit'; m: string; id: string } | { t: 'slides'; slides: Slide[] };
+type Ui = PadUi | { t: 'hello' | 'chips' | 'bring' | 'backup' | 'move' | 'settings' | 'wipe' | 'goal' } | { t: 'why'; real: number; story?: string } | { t: 'plan' | 'bills'; step?: boolean } | { t: 'over'; undo?: State } | ({ t: 'month' } & Where) | ({ t: 'edit'; id: string } & Where) | { t: 'slides'; slides: Slide[] };
 
 const add = (s: State, items: Item[], mode: Mode, t: string): State => mode === 'loan'
   ? { ...s, loans: [...s.loans, ...items.map((x) => ({ id: F.id(), date: t, ...x }))] }
   : { ...s, tx: [...s.tx, ...items.map((x) => ({ id: F.id(), date: t, k: mode === 'in' ? 'in' as const : 'out' as const, ...x }))] };
+
+// The published page names its files by hash. One this page did not load means a newer version is out
+const outdated = async (): Promise<boolean> => {
+  const page = await fetch('/', { cache: 'no-store' });
+  return page.ok && ((await page.text()).match(/\/assets\/[^"']+/g) ?? []).some((u) => !document.querySelector(`[src="${u}"],[href="${u}"]`));
+};
 
 export default function App() {
   const [lang, setLang] = useState(loadLang), L = TEXT[lang], D = dates(lang), [theme, setTheme] = useState(loadTheme);
@@ -27,13 +34,18 @@ export default function App() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'broken'>('loading');
   const [t, setT] = useState(todayStr), [ui, setUi] = useState<Ui | null>(null), [q, setQ] = useState('');
   const [toast, setToast] = useState<{ text: string; undo?: State } | null>(null), [fx, setFx] = useState<{ a: number; key: number } | null>(null);
+  const [newer, setNewer] = useState(false);
   const home = useRef<HTMLDivElement>(null), main = useRef<HTMLButtonElement>(null), open = useRef(false);
 
   useEffect(() => {
     Promise.all([db.load(), db.old()]).then(([x, o]) => { setS(x ?? null); setOld(o); if (!x) setUi({ t: 'hello' }); setStatus('ready'); }, () => setStatus('broken'));
+    // No signal: the next time the app is opened will do
+    const look = () => { outdated().then(setNewer, () => undefined); };
+    look();
     // The day turns while the app sleeps; another tab may have saved something newer
     const wake = () => {
       setT(todayStr());
+      if (document.visibilityState === 'visible') look();
       if (document.visibilityState === 'visible' && !open.current) db.load().then((x) => { if (x && !open.current) setS(x); }, () => undefined);
     };
     const tick = setInterval(() => setT(todayStr()), 30000);
@@ -47,7 +59,8 @@ export default function App() {
   const go = (x: Ui | null) => { setQ(''); setUi(x); if (x) setToast(null); };
   const dismiss = () => {
     if (!s) return go({ t: 'hello' });
-    go(ui?.t === 'edit' ? { t: 'month', m: ui.m } : null);
+    // One step back: the record, the name it was opened from, the month, the dashboard
+    go(ui?.t === 'edit' ? { ...ui, t: 'month' } : ui?.t === 'month' && ui.name !== undefined ? { t: 'month', m: ui.m, by: ui.by } : null);
   };
 
   // Phone back button closes what is open instead of leaving the app
@@ -123,21 +136,21 @@ export default function App() {
     change(x, '');
     if (story) return tell(x, story, true);
     const said = !d ? L.exactly : why === 'moved' ? L.didMove(x.keep) : why === 'wrong' ? L.didFix : d < 0 ? L.moreThan(-d) : L.spreadOver(d, n);
-    go({ t: 'slides', slides: [{ c: NOTE[100], b: L.okay, body: <>{stamp}<p>{said}</p><p>{L.todayYouCan}</p><Amount a={Math.max(0, F.dash(x, t).today)} /></> }] });
+    go({ t: 'slides', slides: [{ c: NOTE[100], b: L.okay, body: <>{stamp}<p>{said}</p><p>{L.todayYouCan}</p><Amount a={Math.max(0, F.face(x, t).show)} /></> }] });
   };
   const spend = (items: Item[]) => {
     if (!s) return;
-    const next = add(s, items, 'out', t), now = F.dash(next, t).today;
+    const next = add(s, items, 'out', t), now = F.face(next, t).gap;
     change(next, L.saved.out(F.sum(items)));
-    go(now < 0 && now < F.dash(s, t).today ? { t: 'over', undo: s } : null);
+    go(now < 0 && now < F.face(s, t).gap ? { t: 'over', undo: s } : null);
   };
-  const submit = (text: string): string | void => {
+  const submit = (text: string, why: string, name: string): string | void => {
     if (!p) return;
     const { mode } = p;
     if (mode === 'out' || mode === 'in' || mode === 'loan') {
       const r = parseEntry(text);
       if (r.err) return L.problem(r.err);
-      if (mode === 'out') return spend(r.items);
+      if (mode === 'out') return spend(r.items.map((x) => ({ ...x, ...(name && !x.l ? { l: name } : {}), ...(why ? { why } : {}) })));
       change(add(s!, r.items, mode, t), L.saved[mode](F.sum(r.items)));
       return go(null);
     }
@@ -172,11 +185,11 @@ export default function App() {
 
   if (status !== 'ready') return <main className="app plain"><p>{status === 'loading' ? L.loading : L.errLoad}</p></main>;
 
-  const typed = draft(q), v = typed ?? s ?? F.blank(0, t), d = F.dash(v, t), stale = !typed && !!s && F.quiet(s, t) >= 3, due = F.isPayday(v, t);
+  const typed = draft(q), v = typed ?? s ?? F.blank(0, t), d = F.face(v, t), stale = !typed && !!s && F.quiet(s, t) >= 3, due = F.isPayday(v, t);
   const yesterday = s && !typed && !d.spent && s.start < t && !s.tx.some((x) => x.date === t) ? F.dash({ ...s, tx: s.tx.filter((x) => x.date !== t) }, F.plus(t, -1)) : null;
   const rose = yesterday && yesterday.left > 1 ? d.allow - yesterday.allow : 0;
-  const chips = s ? s.mine ?? F.usual(s, t) : [], ready = s && F.story(s, t), w = s && F.week(s, F.monday(t));
-  const short = s && s.sel !== `${t}:${d.today}` ? Math.max(-d.today, -d.raw) : 0, run = s && !s.src ? F.runway(s, t) : null;
+  const chips = s ? F.chips(s, t) : [], priced = chips.filter((c) => c.a), ready = s && F.story(s, t), w = s && F.week(s, F.monday(t));
+  const short = s && s.sel !== `${t}:${d.today}` ? Math.max(-d.gap, -d.raw) : 0, run = s && !s.src ? F.runway(s, t) : null;
   const g = s && F.trend(s, t), ahead = g && g.prev.length ? g.prev[Math.min(g.me.length, g.prev.length) - 1] - g.me[g.me.length - 1] : null;
   const rec = ui?.t === 'edit' && s ? s.tx.find((x) => x.id === ui.id) ?? s.loans.find((x) => x.id === ui.id) : undefined;
   const moved = !s && old ? fromOld(old, t, (c) => catName(c, lang)) : null;
@@ -187,25 +200,26 @@ export default function App() {
   return (
     <main className="app">
       <div {...(ui ? { inert: '' } as object : {})}>
-        <div className="now" style={{ background: tone(d.today) }}>
+        <div className="now" style={{ background: tone(d.show) }}>
           <header>
             <button onClick={() => go({ t: 'month', m: F.month(t) })}>{D.month(F.month(t))}<Icon d={NEXT} s={18} /></button>
             <button className="left" aria-label={`${due ? L.leftDue(v.src) : L.left(v.src, d.left)}. ${L.changePlan}`} onClick={() => go({ t: 'plan' })}>{due ? L.leftDue(v.src) : L.left(v.src, d.left)}<Icon d={NEXT} s={18} /></button>
           </header>
           <button className="gear" aria-label={L.data} onClick={() => go({ t: 'settings' })}><Icon d={SLIDERS} /></button>
           <div className="say">
-            <span>{d.today < 0 ? L.over : typed ? L.willBe : stale ? L.estimate : L.canSpend}</span>
-            <BigNumber sen={Math.abs(d.today)} />
-            <em>{d.raw < 0 ? L.short(-d.raw) : stale && s ? L.stale(F.quiet(s, t)) : d.tomorrow === null ? L.lastDay(v.src) : d.today < 0 ? L.okTomorrow(d.tomorrow) : rose > 0 ? L.rose(rose) : L.tomorrow(d.tomorrow)}</em>
+            <div className="lab"><span>{d.show < 0 ? (d.goal ? L.overGoal : L.over) : typed ? L.willBe : stale ? L.estimate : d.goal ? L.goalLeft : L.canSpend}</span>{s && !typed && <button aria-label={L.goalTitle} onClick={() => go({ t: 'goal' })}>{s.goal ? L.change : L.goalSet}</button>}</div>
+            <BigNumber sen={Math.abs(d.show)} />
+            <em className={d.goal && d.lasts < d.left ? 'warn' : undefined}>{d.raw < 0 ? L.short(-d.raw) : d.goal && d.lasts < d.left ? L.goalShort(d.lasts, d.enough, d.late) : stale && s ? L.stale(F.quiet(s, t)) : d.goal ? L.goalOk(v.src) : d.tomorrow === null ? L.lastDay(v.src) : d.today < 0 ? L.okTomorrow(d.tomorrow) : rose > 0 ? L.rose(rose) : L.tomorrow(d.tomorrow)}</em>
           </div>
-          <Pile sen={d.today} fx={fx} />
+          <Pile sen={d.show} fx={fx} />
         </div>
         <div className="home" ref={home}>
           {s && w && g && <>
+            <div role="status">{newer && <button className="wk ready" onClick={() => location.reload()}><span><strong>{L.newer}</strong><span className="sub">{L.reload}</span></span></button>}</div>
             {(due || (s.src && d.left <= 5)) && <button className={due ? 'wk ready' : 'wk'} onClick={askPay}><span><strong>{L.payCard(s.src)}</strong><span className="sub">{L.payCardSub(s.src)}</span></span></button>}
-            {short > 0 && <button className="wk ready" onClick={() => go({ t: 'over' })}><span><strong>{d.today < 0 ? L.overCard(short) : L.shortCard(short)}</strong><span className="sub">{L.chooseWay}</span></span></button>}
+            {short > 0 && <button className="wk ready" onClick={() => go({ t: 'over' })}><span><strong>{d.gap < 0 ? L.overCard(short) : L.shortCard(short)}</strong><span className="sub">{L.chooseWay}</span></span></button>}
             <div className="uh"><h3>{L.usual}</h3><button aria-label={L.changeUsual} onClick={() => go({ t: 'chips' })}>{L.change}</button></div>
-            <div className="use">{chips.length ? chips.map((c, i) => <button key={i} onClick={() => spend([c])}>{plain(c.a)}<small>{c.l ?? L.noName}</small></button>) : <p className="sub">{L.noUsual}</p>}</div>
+            <div className="use">{priced.length ? priced.map((c, i) => <button key={i} onClick={() => spend([c])}>{plain(c.a)}<small>{c.l ?? L.noName}</small></button>) : <p className="sub">{L.noUsual}</p>}</div>
             <h3>{ahead === null ? L.spendMonth : +t.slice(8) < 3 ? L.thisVsLast : L.ahead(ahead)}</h3>
             <Trend {...g} L={L} />
             <button className={ready ? 'wk ready' : 'wk'} onClick={() => (ready ? go({ t: 'pad', mode: 'bal', story: ready, title: L.beforeStory }) : tell(s, F.monday(t), false))}>
@@ -238,12 +252,13 @@ export default function App() {
           : <><button onClick={() => go({ t: 'pad', mode: 'start', step: true, title: L.ask.start })}>{L.begin}</button><button className="alt" onClick={() => go({ t: 'bring' })}>{L.haveData}</button></>}
         {footer}
       </div>}
-      {p && <Pad mode={p.mode} title={p.title} chips={p.chips} L={L} ok={p.step || p.mode === 'pay' ? L.next : L.save} skip={p.story || p.mode === 'keep' ? L.skip : p.mode === 'pay' ? L.notYet : undefined}
+      {p && <Pad mode={p.mode} title={p.title} chips={p.chips} names={[...new Set(chips.flatMap((c) => c.l ?? []))]} L={L} ok={p.step || p.mode === 'pay' ? L.next : L.save} skip={p.story || p.mode === 'keep' ? L.skip : p.mode === 'pay' ? L.notYet : undefined}
         onMode={(mode) => go({ t: 'pad', mode })} onType={setQ} hint={hint} onOk={submit} onClose={dismiss}
         onSkip={() => (p.story ? tell(s!, p.story, false) : go(p.mode === 'pay' ? { t: 'plan' } : { t: 'bills', step: true }))} />}
       {common && ui?.t === 'plan' && <PlanSheet {...common} step={ui.step} onPaid={askPay} onClose={() => go(ui.step ? askKeep(common.s) : null)} onDone={(x, m) => { change(x, ui.step ? '' : m); go(ui.step ? askKeep(x) : null); if (!ui.step) setToast({ text: m, undo: common.s }); }} />}
       {common && ui?.t === 'bills' && <BillsSheet {...common} step={ui.step} onClose={() => (ui.step ? finish(common.s) : go(null))} onDone={(x, m) => { if (ui.step) { change(x, ''); finish(x); } else { go(null); change(x, m); } }} />}
       {common && ui?.t === 'chips' && <ChipsSheet {...common} chips={chips} onDone={(x, m) => { go(null); change(x, m); }} />}
+      {common && ui?.t === 'goal' && <GoalSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} />}
       {common && ui?.t === 'move' && <MoveSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} />}
       {s && ui?.t === 'why' && <WhySheet s={s} d={F.pocket(s) - ui.real} L={L} onClose={dismiss} onPick={(w) => checked(ui.real, w, ui.story)} />}
       {common && ui?.t === 'over' && <OverSheet {...common} onDone={(x, m) => { go(null); change(x, m); }} onPlan={() => go({ t: 'plan' })} onUndo={ui.undo && (() => { store(ui.undo!); setFx(null); go(null); setToast({ text: L.spendCancelled }); })} />}
@@ -251,7 +266,7 @@ export default function App() {
       {s && ui?.t === 'settings' && <div className="month" role="dialog" aria-modal="true" aria-label={L.data} onKeyDown={(e) => { if (e.key === 'Escape') dismiss(); }}>
         <div className="head"><button autoFocus onClick={dismiss} aria-label={L.back}><Icon d={BACK} /></button><strong>{L.data}</strong></div>
         <h3>{L.setMoney}</h3>
-        {([[L.income, due ? L.leftDue(s.src) : `${s.src ? L.src[s.src] : L.srcSeg}, ${L.left(s.src, d.left)}`, 'plan'], [L.savings, rm(s.keep), 'move'], [L.bills, L.count(s.bills.length), 'bills'], [L.chipsTitle, L.count(chips.length), 'chips']] as [string, string, 'plan' | 'move' | 'bills' | 'chips'][])
+        {([[L.income, due ? L.leftDue(s.src) : `${s.src ? L.src[s.src] : L.srcSeg}, ${L.left(s.src, d.left)}`, 'plan'], [L.goalTitle, s.goal ? L.aDay(s.goal) : L.goalNone, 'goal'], [L.savings, rm(s.keep), 'move'], [L.bills, L.count(s.bills.length), 'bills'], [L.chipsTitle, L.count(chips.length), 'chips']] as [string, string, 'plan' | 'goal' | 'move' | 'bills' | 'chips'][])
           .map(([name, sub, to]) => <button className="rw" key={to} onClick={() => go({ t: to })}><span>{name}<span className="sub">{sub}</span></span><Icon d={NEXT} /></button>)}
         <h3>{L.setLook}</h3>
         <div className="rw"><span>{L.language}</span>{langs}</div>
@@ -268,8 +283,8 @@ export default function App() {
         <button type="button" className="main danger" onClick={wipe}>{L.wipeYes}</button>
       </Sheet>}
       {common && ui?.t === 'backup' && <BackupSheet {...common} onSaved={store} />}
-      {s && (ui?.t === 'month' || ui?.t === 'edit') && <MonthPage s={s} m={ui.m} L={L} D={D} onClose={dismiss} onMonth={(m) => go({ t: 'month', m })} onEdit={(id) => go({ t: 'edit', m: ui.m, id })} />}
-      {common && ui?.t === 'edit' && rec && <EditSheet {...common} rec={rec} onDone={(x, m) => { change(x, m); go({ t: 'month', m: ui.m }); setToast({ text: m, undo: common.s }); }} />}
+      {s && (ui?.t === 'month' || ui?.t === 'edit') && <MonthPage key={`${ui.m}|${ui.name ?? ''}`} s={s} t={t} m={ui.m} by={ui.by} name={ui.name} L={L} D={D} onClose={dismiss} onGo={(w) => go({ t: 'month', ...w })} onEdit={(id) => go({ ...ui, t: 'edit', id })} />}
+      {common && ui?.t === 'edit' && rec && <EditSheet {...common} rec={rec} onDone={(x, m) => { change(x, m); go({ ...ui, t: 'month' }); setToast({ text: m, undo: common.s }); }} />}
       {ui?.t === 'slides' && <Story slides={ui.slides} L={L} onEnd={() => { home.current?.scrollTo(0, 0); go(null); }} />}
     </main>
   );

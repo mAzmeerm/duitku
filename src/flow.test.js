@@ -63,6 +63,30 @@ s = S({ open: 60000, keep: 50000 }); r = f.check(s, 4000, 'moved', T, ''); eq(r.
 r = f.check(s, 30000, 'moved', T, ''); eq(r.keep, 30000); eq(f.pocket(r), 30000);
 r = f.check(s, 30000, 'spent', T, 'x'); eq(r.tx[0].k, 'in'); eq(f.pocket(r), 30000); eq(f.pocket(f.recount(r, r.tx[0], 'wrong')), 30000);
 
+// Daily goal: 450 for 11 days is 40.90 a day
+const G = (x) => S({ open: 45000, next: '2026-12-21', ...x }), face = (x) => f.face(G(x), T);
+eq(face({}).show, 4090); eq(face({ tx: [tx(T, 5000)] }).gap, -910); // no goal: as before
+d = face({ goal: 5000 }); eq(d.show, 5000); eq(d.lasts, 9); eq(face({ goal: 4000 }).lasts >= 11, true);
+d = face({ goal: 5000, tx: [tx(T, 4500)] }); eq(d.show, 500); eq(d.lasts, 9); eq(d.gap, 0); // within the goal, so nothing to cover
+d = face({ goal: 5000, tx: [tx(T, 14000)] }); eq(d.show, -9000); eq(d.lasts, 7); // 310 left: today and six more
+d = face({ goal: 5000, open: 3000 }); eq(d.show, 3000); eq(d.lasts, 0); // never more than the bank holds
+d = face({ goal: 5000, tx: [tx(T, 46000)] }); eq(d.goal, undefined); eq(d.gap < 0, true); // the money is gone: the usual way to cover it
+eq(face({ goal: 5000, next: '2026-12-11' }).lasts, 9);
+
+d = face({ goal: 5000, tx: [tx(T, 1000)] }); eq(d.late, false); eq(d.enough, 4090);
+d = face({ goal: 5000, tx: [tx(T, 14000)] }); eq(d.late, true); eq(d.enough, 3100); // 310 left for ten days
+eq(face({ goal: 5000, next: '2026-12-11', tx: [tx(T, 45000)] }).late, false); // last day: there is no tomorrow
+
+// Buttons: usual amounts, then names whose price changes. The user's own list wins
+s = S({ tx: [tx(T, 650, 'out', { l: 'Kopi' }), tx(T, 650, 'out', { l: 'Kopi' }), tx(T, 1250, 'out', { l: 'Lunch' }), tx(T, 1250, 'out', { l: 'Lunch' }), tx(T, 300), tx(T, 300), tx(T, 4280, 'out', { l: 'barang dapur' }), tx(T, 6850, 'out', { l: 'Barang dapur' }), tx('2026-09-01', 100, 'out', { l: 'Lama' })] });
+assert.deepStrictEqual(f.chips(s, T).map((x) => `${x.a} ${x.l ?? ''}`), ['300 ', '1250 Lunch', '650 Kopi', '0 Barang dapur']);
+eq(f.chips({ ...s, mine: [{ a: 0, l: '100 Plus' }] }, T).length, 1); eq(okState({ ...s, mine: [{ a: 0, l: '100 Plus' }] }), true);
+
+// Spending by name
+s = S({ tx: [tx('2026-12-02', 6850, 'out', { l: 'barang dapur' }), tx('2026-12-09', 4280, 'out', { l: 'Barang Dapur ', why: 'mak datang' }), tx('2026-12-09', 500), tx('2026-12-09', 900, 'lost'), tx('2026-11-05', 5000, 'out', { l: 'Barang dapur' }), tx('2026-11-20', 700, 'out', { l: 'Barang dapur' })] });
+let b = f.byName(s, '2026-12'); eq(b.length, 2); eq(b[0].l, 'Barang Dapur'); eq(b[0].a, 11130); eq(b[0].xs[0].why, 'mak datang'); eq(b[1].key, ''); eq(b[1].a, 500);
+eq(f.byName(s, '2026-11', 10)[0].a, 5000); eq(f.byName(s, '2026-11')[0].a, 5700);
+
 // Typing
 eq(parseEntry('7.5+3.5+10').items.length, 3); eq(parseEntry('makan 12').items[0].l, 'makan'); eq(parseEntry('1,200').items[0].a, 120000); eq(parseEntry('1,20').err.k, 'unclear'); eq(parseEntry('abc').err.k, 'noNumber');
 eq(parseBalance('800+45+60'), 90500); eq(parseBalance('0'), 0); eq(parseBalance('8a'), null);
@@ -82,9 +106,10 @@ s = fromOld(old, T); eq(f.balance(s), 58500); eq(s.keep, 15500); eq(s.tx.length,
 eq(f.balance(fromOld({ ...old, accounts: [], transactions: [] }, T)), 0);
 
 // Backup: there and back is identical; anything damaged is refused
+s = { ...s, goal: 5000, tx: s.tx.map((x) => ({ ...x, why: 'sebab' })) };
 const file = writeBackup(s); assert.deepStrictEqual(readData(file, T).state, s);
 eq(readData(file.slice(0, 300), T).err, 'brokenFile'); eq(readData(file.replace('"v": 3', '"v": 4'), T).err, 'newerFile'); eq(readData('{"a":1}', T).err, 'notBackup'); eq(readData(' ', T).err, 'emptyFile');
-for (const bad of [(x) => (x.tx[0].a = '1'), (x) => delete x.keep, (x) => (x.next = '2026-02-30'), (x) => (x.bills = [null]), (x) => (x.tx[1].id = x.tx[0].id), (x) => (x.src = 'x'), (x) => (x.bills = [{ ...bill('a', 1, T), every: 0.5 }]), (x) => (x.tx[0].n = 1e9)]) {
+for (const bad of [(x) => (x.tx[0].a = '1'), (x) => delete x.keep, (x) => (x.next = '2026-02-30'), (x) => (x.bills = [null]), (x) => (x.tx[1].id = x.tx[0].id), (x) => (x.src = 'x'), (x) => (x.bills = [{ ...bill('a', 1, T), every: 0.5 }]), (x) => (x.tx[0].n = 1e9), (x) => (x.goal = 0), (x) => (x.goal = 1.5), (x) => (x.tx[0].why = 5)]) {
   const b = JSON.parse(file); bad(b.state); eq(readData(JSON.stringify(b), T).err, 'brokenFile', bad.toString());
 }
 console.log('flow ok');

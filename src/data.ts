@@ -60,10 +60,11 @@ export const okState = (v: unknown): v is State => {
   const s = v as Any;
   return !!s && typeof s === 'object' && int(s.open) && money(s.keep) && day(s.payday) && int(s.span) && (s.span as number) >= 1
     && [s.start, s.next, s.checked].every(isDate) && [s.told, s.backup].every((d) => d == null || isDate(d)) && [null, 'salary', 'allowance'].includes(s.src as null) && text(s.sel)
-    && list(s.tx, (x) => owned(x) && isDate(x.date) && ['in', 'out', 'bill', 'lost'].includes(x.k as string) && (x.n === undefined || (int(x.n) && (x.n as number) >= 1 && (x.n as number) <= 31)) && text(x.bill) && (x.due === undefined || isDate(x.due)))
+    && list(s.tx, (x) => owned(x) && isDate(x.date) && ['in', 'out', 'bill', 'lost'].includes(x.k as string) && (x.n === undefined || (int(x.n) && (x.n as number) >= 1 && (x.n as number) <= 31)) && text(x.bill) && text(x.why) && (x.due === undefined || isDate(x.due)))
     && list(s.loans, (x) => owned(x) && isDate(x.date) && (x.paid === undefined || isDate(x.paid)))
     && list(s.bills, (x) => owned(x) && typeof x.l === 'string' && isDate(x.due) && day(x.day) && [0, 1, 12].includes(x.every as number))
-    && ids(s.tx) && ids(s.loans) && ids(s.bills) && (s.mine === undefined || list(s.mine, item)) && mark(s.hold) && mark(s.cover);
+    && ids(s.tx) && ids(s.loans) && ids(s.bills) && (s.mine === undefined || list(s.mine, item)) && mark(s.hold) && mark(s.cover)
+    && (s.goal === undefined || (int(s.goal) && (s.goal as number) > 0));
 };
 
 export const readData = (raw: string, t: string, name?: Name): Read | { err: FileError } => {
