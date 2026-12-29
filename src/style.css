@@ -29,6 +29,8 @@ a{color:var(--tealink);text-underline-offset:3px}
 .now header button{padding:0 10px;font-weight:700;font-size:min(16px,4.4cqw);display:flex;align-items:center;gap:4px}.now header .left{font-weight:500;font-size:min(14px,3.9cqw)}
 .gear{position:absolute;z-index:1;right:10px;top:calc(48px + var(--top));width:44px;display:grid;place-items:center}
 .say{padding:6px 18px 0}.say span{padding-right:44px}.say span,.say em{display:block;font-size:15px;font-style:normal;line-height:1.35}
+.lab{display:flex;align-items:center;gap:10px;padding-right:44px;min-height:21px}.say .lab span{padding:0}.lab button{flex:none;min-height:44px;margin:-12px 0;padding:0 4px;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.say .warn{position:relative;z-index:1;background:#fff;color:#8a2f00;font-weight:500;font-size:14px;border-radius:10px;padding:6px 10px}
 .num{display:flex;align-items:flex-start;font-size:min(19cqw,84px);line-height:1.05;letter-spacing:-.045em;white-space:nowrap;margin:2px 0 4px}.num.long{font-size:min(15cqw,68px)}.num.xl{font-size:min(12cqw,56px)}
 .num i{font-style:normal;font-size:.36em;letter-spacing:0;margin:.32em .25em 0 0}
 .pile{position:absolute;left:50%;top:calc(184px + var(--top));width:0;height:0}
@@ -43,7 +45,7 @@ a{color:var(--tealink);text-underline-offset:3px}
 .use{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 22px}.use button{flex:1 1 28%;background:var(--field);padding:7px 4px;font-weight:700;font-size:18px;line-height:1.2}
 .use small{display:block;font-size:13px;font-weight:400;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.use button:active,.way:active{background:var(--hit);color:var(--onhit)}.use button:active small,.way:active .sub{color:inherit}
 .trend{display:block;width:100%;height:auto;margin-top:6px;touch-action:pan-y;overflow:visible}.trend text{font-size:12px;fill:var(--soft)}.trend .me{fill:var(--ink);font-weight:700}
-.wk{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;border-radius:14px;padding:12px 14px;margin:18px 0 8px;background:var(--field)}.home>.wk:first-child{margin-top:0}.wk+.uh{margin-top:6px}
+.wk{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;border-radius:14px;padding:12px 14px;margin:18px 0 8px;background:var(--field)}.home [role=status] .wk{margin-top:0}.home>[role=status]:empty+.wk{margin-top:0}.wk+.uh{margin-top:6px}
 .wk strong,.wk .sub{display:block;line-height:1.35}.wk.ready{background:var(--hit);color:var(--onhit)}.wk.ready .sub{color:inherit}
 .bars{display:flex;align-items:end;gap:3px;height:44px}.wk .bars{width:84px;flex:none}.bars>i{flex:1;background:currentColor;border-radius:4px 4px 0 0;min-height:2px}.bars .no{opacity:.25}
 .rw{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:4px 0;border-bottom:1px solid var(--line);width:100%;text-align:left;border-radius:0}.rw .sub{display:block;line-height:1.35}.rw>b{white-space:nowrap;flex:none}.rw>button{font-size:14px;flex:none}
@@ -59,6 +61,8 @@ footer{font-size:14px;color:var(--soft);text-align:center;padding-top:14px}foote
 .modes [aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:500}
 .quick{display:flex;gap:6px;overflow-x:auto}.quick button{flex:none;border:1px solid var(--line);background:var(--bg);padding:0 13px;font-size:15px;margin-top:6px}
 .pad input{border:0;background:none;font-size:25px;font-weight:500;padding:2px 8px;border-radius:6px;margin-top:4px}.pad input::placeholder{color:var(--soft);font-weight:400;font-size:17px}
+.quick [aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}.names{margin-bottom:6px;scrollbar-width:none}.names button{margin-top:2px}
+.pad .why{background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:16px;font-weight:400;padding:8px 12px;margin:2px 0 3px}.pad .why::placeholder{font-size:15px}
 .hint{font-size:14px;min-height:22px;color:var(--soft)}.pad .hint{padding:0 8px}.hint.bad{color:var(--n10)}
 .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:5px}.keys button{background:var(--bg);font-size:20px;font-weight:500;display:grid;place-items:center;min-height:48px}.keys button:active{background:var(--line)}
 .keys .ok{grid-column:span 2;background:var(--teal);color:#fff;font-size:17px}.keys .ok:active{background:var(--hit);color:var(--onhit)}
@@ -82,6 +86,7 @@ footer{font-size:14px;color:var(--soft);text-align:center;padding-top:14px}foote
 .ln{padding:0;display:flex;justify-content:space-between;gap:12px;width:100%;align-items:center;text-align:left}.ln span{overflow-wrap:anywhere}
 .day{display:grid;grid-template-columns:78px 1fr;align-items:baseline;border-top:1px solid var(--line);margin-top:4px;font-size:14px;color:var(--soft)}
 .chain,.chain>span{display:flex;flex-wrap:wrap;align-items:center}.chain button{padding:0 5px;font-size:18px;font-weight:500;min-width:44px;overflow-wrap:anywhere}.chain small{font-size:13px;font-weight:400;color:var(--soft)}
+.month .seg{margin:4px 0 6px}.month .rw .share{display:block;height:5px;border-radius:3px;background:var(--tealink);margin-top:5px;min-width:3px}.month .rw>.grow{flex:1;overflow-wrap:anywhere}.month .sum{font-size:min(12cqw,52px);font-weight:700;letter-spacing:-.035em;line-height:1.15}.month .sum small{font-size:.42em;letter-spacing:0}.reason{grid-column:2;padding:0 5px 6px;overflow-wrap:anywhere}
 .n1{color:var(--n1)}.n5{color:var(--n5)}.n10{color:var(--n10)}.n20{color:var(--n20)}.n50{color:var(--n50)}.n100{color:var(--n100)}
 
 /* sheets */
@@ -94,4 +99,6 @@ footer{font-size:14px;color:var(--soft);text-align:center;padding-top:14px}foote
 .way{background:var(--field);text-align:left;padding:11px 14px;border-radius:12px;display:grid}
 .got{font-size:15px;margin:0;padding:12px 14px;background:var(--field);border-radius:12px;display:grid;gap:4px;list-style:none;overflow-wrap:anywhere}.got li:first-child{font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row .main{flex:1}
-@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+/* short screens: the number being changed must stay above the keypad */
+@media(max-height:620px){.keys button{min-height:40px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.fly{display:none}}

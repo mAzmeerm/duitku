@@ -4,12 +4,13 @@
 export type Kind = 'in' | 'out' | 'bill' | 'lost';
 export interface Entry {
   id: string; date: string; a: number; k: Kind; l?: string;
+  why?: string; // out: the reason, when one was given
   n?: number; // lost: spread over the n days ending on date
   bill?: string; due?: string; // bill: which bill, and the due date it settled
 }
 export interface Bill { id: string; l: string; a: number; due: string; day: number; every: 0 | 1 | 12 } // every: months, 0 = once
 export interface Loan { id: string; date: string; a: number; l?: string; paid?: string }
-export interface Item { a: number; l?: string }
+export interface Item { a: number; l?: string; why?: string }
 export type Source = 'salary' | 'allowance' | null;
 export interface State {
   start: string; open: number; tx: Entry[]; loans: Loan[]; bills: Bill[];
@@ -18,6 +19,7 @@ export interface State {
   checked: string; told: string | null; // told: Monday of the last week story opened
   mine?: Item[]; hold?: { date: string; a: number } | null; cover?: { date: string; a: number } | null;
   sel?: string; backup?: string;
+  goal?: number; // the most to spend in a day, when the user sets one
 }
 
 const DAY = 864e5;
@@ -80,6 +82,17 @@ export const dash = (s: State, t: string) => {
   return { bal, bills, raw, left, spent, allow, today: allow - spent + cover, tomorrow: left > 1 ? Math.max(0, Math.floor((raw + later) / (left - 1)) - later) : null };
 };
 
+// What the dashboard shows. A goal replaces the calculated number, but never promises more than the bank holds.
+// gap: below zero when the user has to choose how to cover it. lasts: days the money covers at the goal, today included
+export const face = (s: State, t: string) => {
+  const d = dash(s, t), { goal } = s;
+  if (!goal || d.raw < 0) return { ...d, show: d.today, gap: d.today, goal: undefined, lasts: d.left, late: false, enough: d.allow };
+  const lasts = d.spent <= goal ? Math.floor((d.raw + d.spent) / goal) : 1 + Math.floor(d.raw / goal);
+  // What would reach the next money: today's number, or tomorrow's once today went past it
+  const late = d.spent > d.allow && d.tomorrow !== null;
+  return { ...d, show: Math.min(goal - d.spent, d.raw), gap: 0, goal, lasts, late, enough: late ? d.tomorrow! : d.allow };
+};
+
 export type Way = 'spread' | 'tomorrow' | 'savings';
 // Over budget: a closed copy of the state, or null when that way is not possible
 export const close = (s: State, how: Way, t: string): State | null => {
@@ -107,6 +120,18 @@ export const usual = (s: State, t: string, n = 3): Item[] => {
     m.set(x.a, { ...u, c: u.c + 1, i, l: x.l ?? u.l });
   });
   return [...m.values()].sort((a, b) => b.c - a.c || b.i - a.i).slice(0, n).map(({ a, l }) => (l ? { a, l } : { a }));
+};
+
+// The user's own buttons, or the usual amounts and then the usual names. a: 0 is a name whose price changes
+export const chips = (s: State, t: string): Item[] => {
+  if (s.mine) return s.mine;
+  const out = usual(s, t), m = new Map<string, { l: string; c: number }>(), from = plus(t, -60);
+  for (const x of s.tx) {
+    const l = x.k === 'out' && x.date >= from && x.l?.trim();
+    if (l) m.set(l.toLowerCase(), { l, c: (m.get(l.toLowerCase())?.c ?? 0) + 1 });
+  }
+  for (const x of out) m.delete(x.l?.trim().toLowerCase() ?? '');
+  return [...out, ...[...m.values()].sort((a, b) => b.c - a.c).map(({ l }) => ({ a: 0, l }))].slice(0, 6);
 };
 
 export const week = (s: State, mon: string) => {
@@ -160,6 +185,17 @@ export const payIn = (s: State, income: number, save: number, t: string, label: 
   let next = s.next;
   do next = addMonths(next, 1, s.payday); while (next <= t);
   return { ...s, next, keep: s.keep + save, hold: null, cover: null, tx: income ? [...s.tx, { id: id(), date: t, a: income, k: 'in', l: label }] : s.tx };
+};
+
+export interface Group { key: string; l?: string; a: number; xs: Entry[] }
+// A month's spending added up by name, largest first. Case is ignored, the newest spelling is shown, '' has no name
+export const byName = (s: State, m: string, upto = 31): Group[] => {
+  const g = new Map<string, Group>();
+  for (const x of s.tx.filter((y) => y.k === 'out' && month(y.date) === m && +y.date.slice(8) <= upto).reverse().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))) {
+    const l = x.l?.trim() || undefined, key = l?.toLowerCase() ?? '', o = g.get(key) ?? { key, l, a: 0, xs: [] };
+    g.set(key, { ...o, a: o.a + x.a, xs: [...o.xs, x] });
+  }
+  return [...g.values()].sort((a, b) => b.a - a.a);
 };
 
 export interface Month { key: string; open: number; in: number; out: number; end: number }

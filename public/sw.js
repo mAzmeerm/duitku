@@ -26,7 +26,8 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  // The app's own look for a new version asks for no-store. Saving that page here would leave it offline without its files
+  if (req.method !== 'GET' || req.cache === 'no-store' || url.origin !== location.origin) return;
   const fresh = (key) => fetch(req).then((res) => {
     if (!res.ok) return res;
     const copy = res.clone();

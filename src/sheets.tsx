@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { readData, writeBackup } from './data';
 import type { Read } from './data';
-import { addMonths, close, dash, id, isDate, month, months, plus, pocket, recount, removeEntry, setKeep, sum } from './flow';
+import { addMonths, byName, close, dash, face, id, isDate, month, months, plus, pocket, recount, removeEntry, setKeep, sum } from './flow';
 import type { Bill, Entry, Item, Loan, Source, State, Way, Why } from './flow';
 import { TEXT } from './i18n';
 import type { dates, Text } from './i18n';
@@ -34,6 +34,18 @@ export const PlanSheet = ({ s, t, L, onClose, onDone, step, onPaid }: Common & {
         : <label>{L.lastHow}<input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>}
       <p className="sums" aria-live="polite">{x && next && <>{L.formula(pocket(next), x.bills)}<br />{L.formula2(x.left)}<b>{L.aDay(x.allow)}</b></>}</p>
       {!step && s.src && src === s.src && <button type="button" className="quiet" onClick={onPaid}>{L.gotPaid(src)}</button>}
+    </Sheet>
+  );
+};
+
+export const GoalSheet = ({ s, t, L, onClose, onDone }: Common) => {
+  const [v, setV] = useState(s.goal ? two(s.goal) : ''), goal = toSen(v) || undefined, d = face({ ...s, goal }, t);
+  return (
+    <Sheet title={L.goalTitle} L={L} onClose={onClose} onSave={() => { if (!goal) return L.badEdit; onDone({ ...s, goal }, L.goalSaved); }}
+      extra={s.goal && <button type="button" className="quiet" onClick={() => onDone({ ...s, goal: undefined }, L.goalGone)}>{L.goalOff}</button>}>
+      <p className="small">{L.goalNote}</p>
+      <label>{L.amount}<input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} /></label>
+      <p className="sums" aria-live="polite">{L.goalSafe(s.src, d.allow)}<br />{d.goal && <b>{d.lasts < d.left ? L.goalLasts(d.lasts) : L.goalOk(s.src)}</b>}</p>
     </Sheet>
   );
 };
@@ -85,14 +97,15 @@ const Lines = ({ rows, set, max, add, bills, blankDue, L }: { rows: Line[]; set:
 };
 
 export const ChipsSheet = ({ s, chips, L, onClose, onDone }: Common & { chips: Item[] }) => {
-  const [rows, set] = useState<Line[]>(() => chips.map((c) => ({ key: id(), l: c.l ?? '', v: two(c.a), due: '', every: 1 })));
+  const [rows, set] = useState<Line[]>(() => chips.map((c) => ({ key: id(), l: c.l ?? '', v: c.a ? two(c.a) : '', due: '', every: 1 })));
   const save = () => {
     const mine: Item[] = [];
     for (const r of rows) {
       const l = r.l.trim(), a = toSen(r.v);
       if (!l && !r.v.trim()) continue;
-      if (!a) return L.badPrice(l || r.v);
-      mine.push(l ? { a, l } : { a });
+      // A name without a price is only offered on the keypad
+      if (!a && r.v.trim()) return L.badPrice(l || r.v);
+      mine.push(l ? { a: a || 0, l } : { a });
     }
     onDone({ ...s, mine }, L.chipsSaved);
   };
@@ -128,9 +141,9 @@ export const BillsSheet = ({ s, t, L, onClose, onDone, step }: Common & { step?:
 };
 
 export const OverSheet = ({ s, t, L, onClose, onDone, onPlan, onUndo }: Common & { onPlan: () => void; onUndo?: () => void }) => {
-  const d = dash(s, t), short = Math.max(-d.today, -d.raw);
+  const d = face(s, t), short = Math.max(-d.gap, -d.raw);
   return (
-    <Sheet title={d.today < 0 ? L.overTitle(short) : L.shortTitle(short)} L={L} onClose={onClose} cancel={L.later} extra={<><button type="button" className="quiet" onClick={onPlan}>{L.editPlan}</button>{onUndo && <button type="button" className="quiet" onClick={onUndo}>{L.undoSpend}</button>}</>}>
+    <Sheet title={d.gap < 0 ? L.overTitle(short) : L.shortTitle(short)} L={L} onClose={onClose} cancel={L.later} extra={<><button type="button" className="quiet" onClick={onPlan}>{L.editPlan}</button>{onUndo && <button type="button" className="quiet" onClick={onUndo}>{L.undoSpend}</button>}</>}>
       {(['spread', 'tomorrow', 'savings'] as Way[]).map((how) => {
         const n = close(s, how, t);
         if (!n) return null;
@@ -191,26 +204,30 @@ export const BackupSheet = ({ s, t, L, onClose, onSaved }: { s: State; t: string
 
 export const EditSheet = ({ s, t, L, onClose, onDone, rec }: Common & { rec: Entry | Loan }) => {
   const [a, setA] = useState(two(rec.a)), [l, setL] = useState(rec.l ?? ''), [date, setDate] = useState(rec.date), entry = 'k' in rec;
+  const out = 'k' in rec && rec.k === 'out', [why, setWhy] = useState('k' in rec ? rec.why ?? '' : '');
   // Lines the balance check made itself can turn out to be something else
   const x = 'k' in rec && (rec.k === 'lost' || (rec.k === 'in' && Object.values(TEXT).some((y) => y.foundIn === rec.l))) ? rec : null, side = x?.k === 'in' ? 'more' : 'less';
   const save = () => {
     const v = toSen(a);
     if (!v) return L.badEdit;
     if (!isDate(date) || date > t) return L.badEditDate;
-    const x = { ...rec, a: v, date, l: l.trim() || undefined };
+    const x = { ...rec, a: v, date, l: l.trim() || undefined, ...(out ? { why: why.trim() || undefined } : {}) };
     onDone({ ...s, start: date < s.start ? date : s.start, tx: entry ? s.tx.map((y) => (y.id === rec.id ? x as Entry : y)) : s.tx, loans: entry ? s.loans : s.loans.map((y) => (y.id === rec.id ? x as Loan : y)) }, L.updated);
   };
   return (
     <Sheet title={L.editTitle} L={L} onClose={onClose} onSave={save} extra={<button type="button" className="quiet" onClick={() => onDone(entry ? removeEntry(s, rec as Entry) : { ...s, loans: s.loans.filter((y) => y.id !== rec.id) }, L.removed(rec.a))}>{L.remove1}</button>}>
       <label>{L.amount}<input inputMode="decimal" value={a} onChange={(e) => setA(e.target.value)} /></label>
       <label>{L.nameOpt}<input maxLength={60} value={l} onChange={(e) => setL(e.target.value)} /></label>
+      {out && <label>{L.whyOpt}<input maxLength={120} value={why} onChange={(e) => setWhy(e.target.value)} /></label>}
       {x && <><strong>{x.k === 'in' ? L.recountIn : L.recountTitle}</strong>{(['wrong', 'moved'] as const).filter((w) => w === 'wrong' || x.k !== 'in' || s.keep >= x.a).map((w) => <button type="button" className="way" key={w} onClick={() => onDone(recount(s, x, w), L.recounted)}><strong>{L.why[side][w]}</strong><span className="sub">{L.whySub[side][w]}</span></button>)}</>}
       <label>{L.date}<input type="date" max={t} value={date} onChange={(e) => setDate(e.target.value)} /></label>
     </Sheet>
   );
 };
 
-export const MonthPage = ({ s, m, L, D, onClose, onEdit, onMonth }: { s: State; m: string; L: Text; D: ReturnType<typeof dates>; onClose: () => void; onEdit: (id: string) => void; onMonth: (m: string) => void }) => {
+// Which month is open, how it is grouped, and the name opened inside it
+export interface Where { m: string; by?: 'name'; name?: string }
+export const MonthPage = ({ s, t, m, by, name, L, D, onClose, onEdit, onGo }: Where & { s: State; t: string; L: Text; D: ReturnType<typeof dates>; onClose: () => void; onEdit: (id: string) => void; onGo: (w: Where) => void }) => {
   const all = months(s), me = all.find((x) => x.key === m), mine = s.tx.filter((x) => month(x.date) === m);
   const of = (k: Entry['k']) => mine.filter((x) => x.k === k), lent = s.loans.filter((x) => month(x.date) === m);
   const days = [...new Set(of('out').map((x) => x.date))].sort().reverse();
@@ -218,6 +235,21 @@ export const MonthPage = ({ s, m, L, D, onClose, onEdit, onMonth }: { s: State; 
   const before = all.filter((x) => x.key < m).pop()?.end ?? s.open;
   const head = (t: string, xs: { a: number }[]) => <h3>{t} <b>{plain(sum(xs))}</b></h3>;
   const row = (x: Entry | Loan, name: string) => <button className="ln" key={x.id} onClick={() => onEdit(x.id)}><span>{name}</span><b className={`n${big(x.a)}`}>{plain(x.a)}</b></button>;
+  const groups = byName(s, m), open = by && groups.find((g) => g.key === name);
+  if (open) {
+    // This month is not over: compare with last month up to the same day
+    const was = byName(s, month(addMonths(m + '-01', -1)), m === month(t) ? +t.slice(8) : 31).find((g) => g.key === name)?.a, title = open.l ?? L.noName;
+    return (
+      <div className="month" role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+        <div className="head"><button autoFocus onClick={onClose} aria-label={L.back}><Icon d={BACK} /></button><strong>{title}</strong></div>
+        <h3>{D.month(m)}</h3>
+        <div className="sum"><small>RM</small> {plain(open.a)}</div>
+        <p className="sub">{L.times(open.xs.length)}{was !== undefined && `. ${L.thanLast(was - open.a, m === month(t))}`}</p>
+        {open.xs.map((x) => <button className="rw" key={x.id} onClick={() => onEdit(x.id)}><span className="grow">{D.day(x.date)}{x.why && <span className="sub">{x.why}</span>}</span><b>{plain(x.a)}</b></button>)}
+      </div>
+    );
+  }
+  const reasons = (d: string) => { const xs = of('out').filter((x) => x.date === d && x.why); return [...new Set(xs.map((x) => x.why!))].map((w) => <span className="reason" key={w}>{xs.filter((x) => x.why === w).map((x) => x.l ?? plain(x.a)).join(' + ')}: {w}</span>); };
   return (
     <div className="month" role="dialog" aria-modal="true" aria-label={D.month(m)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div className="head"><button autoFocus onClick={onClose} aria-label={L.back}><Icon d={BACK} /></button><strong>{D.month(m)}</strong></div>
@@ -227,11 +259,13 @@ export const MonthPage = ({ s, m, L, D, onClose, onEdit, onMonth }: { s: State; 
       <h3>{L.balance} <b>{plain(me?.end ?? before)}</b></h3>
       {head(L.spent, of('out'))}
       {days.length === 0 && <p className="sub">{L.nothing}</p>}
-      {days.map((d) => <div className="day" key={d}><span>{D.day(d)}</span><span className="chain">{of('out').filter((x) => x.date === d).map((x, i) => <span key={x.id}>{i > 0 && '+'}<button className={`n${big(x.a)}`} aria-label={`${L.edit} ${x.l ?? L.spent} ${plain(x.a)}`} onClick={() => onEdit(x.id)}>{plain(x.a)}{x.l && <small> {x.l}</small>}</button></span>)}</span></div>)}
+      {days.length > 0 && <div className="seg" role="group">{([undefined, 'name'] as const).map((x) => <button type="button" key={x ?? 'day'} aria-pressed={by === x} onClick={() => onGo({ m, by: x })}>{x ? L.byName : L.byDay}</button>)}</div>}
+      {by && groups.map((g) => <button className="rw" key={g.key} onClick={() => onGo({ m, by, name: g.key })}><span className="grow">{g.l ?? L.noName}<span className="sub">{L.times(g.xs.length)}</span><i className="share" style={{ width: `${g.a / groups[0].a * 100}%` }} /></span><b>{plain(g.a)}</b></button>)}
+      {!by && days.map((d) => <div className="day" key={d}><span>{D.day(d)}</span><span className="chain">{of('out').filter((x) => x.date === d).map((x, i) => <span key={x.id}>{i > 0 && '+'}<button className={`n${big(x.a)}`} aria-label={`${L.edit} ${x.l ?? L.spent} ${plain(x.a)}`} onClick={() => onEdit(x.id)}>{plain(x.a)}{x.l && <small> {x.l}</small>}</button></span>)}</span>{reasons(d)}</div>)}
       {of('lost').length > 0 && <>{head(L.notRecorded, of('lost'))}{of('lost').map((x) => row(x, D.day(x.date)))}</>}
       {of('bill').length > 0 && <>{head(L.billsPaid, of('bill'))}{of('bill').map((x) => row(x, x.l ?? L.bill))}</>}
       {all.some((x) => x.key !== m) && <><h3 className="gap">{L.otherMonths} <span>{L.endBal}</span></h3>
-        {all.filter((x) => x.key !== m).reverse().map((x) => <button className="rw" key={x.key} onClick={() => onMonth(x.key)}><span>{D.month(x.key)}<span className="sub">{L.inOut(x.in, x.out)}</span></span><b>{plain(x.end)}</b></button>)}</>}
+        {all.filter((x) => x.key !== m).reverse().map((x) => <button className="rw" key={x.key} onClick={() => onGo({ m: x.key, by })}><span>{D.month(x.key)}<span className="sub">{L.inOut(x.in, x.out)}</span></span><b>{plain(x.end)}</b></button>)}</>}
     </div>
   );
 };

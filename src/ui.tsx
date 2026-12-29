@@ -124,14 +124,14 @@ export const Sheet = ({ title, children, onClose, onSave, save, cancel, extra, L
 export type Mode = 'out' | 'in' | 'loan' | 'bal' | 'start' | 'keep' | 'pay' | 'save';
 const KEYS = ['1', '2', '3', 'del', '4', '5', '6', '+', '7', '8', '9', 'abc', '.', '0', 'ok'];
 // One keypad for every question. `hint` reads the draft; `onOk` returns what is wrong, or nothing
-export const Pad = ({ mode, title, chips = [], skip, ok, L, onMode, onType, hint, onOk, onSkip, onClose }: {
-  mode: Mode; title?: string; chips?: [number, string][]; skip?: string; ok: string; L: Text;
-  onMode: (m: Mode) => void; onType: (q: string) => void; hint: (q: string) => string; onOk: (q: string) => string | void; onSkip: () => void; onClose: () => void;
+export const Pad = ({ mode, title, chips = [], names = [], skip, ok, L, onMode, onType, hint, onOk, onSkip, onClose }: {
+  mode: Mode; title?: string; chips?: [number, string][]; names?: string[]; skip?: string; ok: string; L: Text;
+  onMode: (m: Mode) => void; onType: (q: string) => void; hint: (q: string) => string; onOk: (q: string, why: string, name: string) => string | void; onSkip: () => void; onClose: () => void;
 }) => {
-  const [q, setQ] = useState(''), [err, setErr] = useState(''), [abc, setAbc] = useState(false), box = useRef<HTMLInputElement>(null);
-  useEffect(() => { setQ(''); setErr(''); box.current?.focus({ preventScroll: true }); }, [mode]);
+  const [q, setQ] = useState(''), [err, setErr] = useState(''), [abc, setAbc] = useState(false), [why, setWhy] = useState(''), [name, setName] = useState(''), box = useRef<HTMLInputElement>(null);
+  useEffect(() => { setQ(''); setErr(''); setWhy(''); setName(''); box.current?.focus({ preventScroll: true }); }, [mode]);
   const type = (v: string) => { setQ(v); setErr(''); onType(v); };
-  const submit = () => setErr(onOk(q) || '');
+  const submit = () => setErr(onOk(q, why.trim(), name) || '');
   const press = (k: string) => {
     if (k === 'ok') return submit();
     if (k !== 'abc') return type(k === 'del' ? q.slice(0, -1) : q + k);
@@ -140,7 +140,7 @@ export const Pad = ({ mode, title, chips = [], skip, ok, L, onMode, onType, hint
     setTimeout(() => box.current?.focus());
   };
   return (
-    <div className="pad" role="dialog" aria-label={title ?? L.input} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); if (e.key === 'Enter' && e.target === box.current) { e.preventDefault(); submit(); } }}>
+    <div className="pad" role="dialog" aria-label={title ?? L.input} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { e.preventDefault(); submit(); } }}>
       <div className="modes">
         {title ? <h3>{title}</h3> : (['out', 'in', 'loan'] as const).map((m) => <button key={m} aria-pressed={m === mode} onClick={() => onMode(m)}>{L.modes[m]}</button>)}
         {skip && <button className="skip" onClick={onSkip}>{skip}</button>}
@@ -149,6 +149,8 @@ export const Pad = ({ mode, title, chips = [], skip, ok, L, onMode, onType, hint
       {chips.length > 0 && <div className="quick">{chips.map(([v, t]) => <button key={t} onClick={() => type((v / 100).toFixed(2))}>{t}</button>)}</div>}
       <input ref={box} value={q} onChange={(e) => type(e.target.value)} inputMode={abc ? 'text' : 'none'} autoComplete="off" aria-label={title ?? L.input} placeholder={L.ph[mode]} />
       <div className={err ? 'hint bad' : 'hint'} aria-live="polite">{err || (q.trim() ? hint(q) : L.tip[mode])}</div>
+      {mode === 'out' && names.length > 0 && <div className="quick names" role="group" aria-label={L.name}>{names.map((x) => <button key={x} aria-pressed={x === name} onClick={() => { setName(x === name ? '' : x); box.current?.focus({ preventScroll: true }); }}>{x}</button>)}</div>}
+      {mode === 'out' && <input className="why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={120} autoComplete="off" enterKeyHint="done" aria-label={L.whyOpt} placeholder={L.whyOpt} />}
       <div className="keys">{KEYS.map((k) => <button key={k} className={k === 'ok' ? 'ok' : ''} aria-label={k === 'del' ? L.del : undefined} onClick={() => press(k)}>{k === 'del' ? <Icon d={DEL} /> : k === 'ok' ? ok : k === 'abc' && abc ? '123' : k}</button>)}</div>
     </div>
   );
