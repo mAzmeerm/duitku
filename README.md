@@ -8,7 +8,7 @@
 
 A private money tracker for your phone. No account, no signal needed, in Malay and English.
 
-`v2.3.0`
+`v2.3.1`
 
 <img src=".github/screens.png" alt="Four DuitKu screens with sample data: what is left of a daily target with a note that the money lasts 9 days, the keypad with name buttons and a reason, the month added up by item, and every grocery trip in it">
 
@@ -112,6 +112,10 @@ React, TypeScript and Vite. No backend and no environment variables. Cloudflare 
 <summary><b>What changed in each version</b></summary>
 
 <br>
+
+**2.3.1**
+
+- The phone keyboard no longer covers the box you are typing in on Android.
 
 **2.3.0**
 - Optional daily target, set from the dashboard, with how many days the money lasts when the target is too high
