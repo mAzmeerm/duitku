@@ -87,7 +87,7 @@ yarn build       # output in dist/
 
 React, TypeScript and Vite. No backend and no environment variables. Netlify publishes `dist/` whenever `main` is pushed.
 
-Cloudflare Pages works too: build command `yarn build`, output `dist`, and the variables `NODE_VERSION=22` and `YARN_VERSION=1.22.22`. `public/404.html` must stay, or a missing script would be answered with the main page.
+Cloudflare works too, as a Worker with only static files: build command `yarn build`, deploy command `npx wrangler deploy`, settings in `wrangler.jsonc`. `public/404.html` must stay, or a missing script would be answered with the main page.
 
 | File | Holds |
 |---|---|
